@@ -218,3 +218,65 @@ button, input { font: inherit; color: inherit; }
 .shot { display: flex; flex-direction: column; gap: 4px; color: var(--text); text-decoration: none; border-radius: 10px; overflow: hidden; border: 1px solid var(--panel-border); }
 .shot img { width: 100%; height: 130px; object-fit: cover; object-position: top; display: block; background: var(--bar-track); }
 .shot-cap { font-size: 13px; padding: 2px 8px 6px; overflow-wrap: anywhere; }
+
+/* Вкладки, «Ещё», телефон */
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.tab { font: inherit; font-weight: 600; padding: 8px 16px; border-radius: 10px; border: 1px solid var(--panel-border); background: var(--panel-bg); color: var(--text); cursor: pointer; min-height: 40px; }
+.tab[aria-selected="true"] { background: var(--row-active); border-color: var(--accent); }
+.more { margin-top: 10px; }
+.more summary { cursor: pointer; font-weight: 600; min-height: 32px; display: flex; align-items: center; }
+.more label { display: block; margin: 8px 0 4px; }
+.more .row { margin-top: 8px; flex-wrap: wrap; }
+.lan-url { display: block; overflow-wrap: anywhere; color: var(--text); margin-top: 4px; }
+.run-status.warn { color: var(--text); font-weight: 600; }
+
+/* Итог и графики */
+.ov-grid { display: grid; grid-template-columns: minmax(140px, 200px) minmax(0, 1fr); gap: 12px; align-items: start; }
+.chart-box { min-width: 0; }
+.chart-box h3 { margin: 6px 0 6px; }
+.chart { width: 100%; height: auto; display: block; color: var(--text); }
+.chart text { fill: currentColor; font-size: 13px; }
+.chart .grid { stroke: var(--bar-track); fill: none; }
+.chart .track { stroke: var(--bar-track); }
+.chart .area { fill: color-mix(in srgb, var(--accent) 30%, transparent); stroke: var(--accent); stroke-width: 2; }
+.ring { max-width: 160px; }
+.ring .ring-num { font-size: 30px; font-weight: 800; }
+.radar { max-width: 420px; }
+.sides { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.side-list ul { margin: 0; padding-left: 18px; }
+.side-list li { margin: 4px 0; overflow-wrap: anywhere; }
+.hbars { display: flex; flex-direction: column; gap: 6px; }
+.hbar { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.hbar-name { overflow-wrap: anywhere; font-size: 14px; }
+.hbar-track { height: 12px; border-radius: 6px; background: var(--bar-track); overflow: hidden; display: flex; }
+.hbar-track i { display: block; height: 100%; }
+.hbar-val { font-weight: 600; font-size: 13px; white-space: nowrap; }
+.seg-A { background: var(--bad); } .seg-B { background: var(--mid); } .seg-V { background: var(--muted); }
+.heat { display: flex; flex-wrap: wrap; gap: 4px; }
+.heat-cell { width: 22px; height: 22px; border-radius: 4px; border: 1px solid var(--panel-border); background: color-mix(in srgb, var(--cell) 70%, transparent); cursor: pointer; padding: 0; }
+.grid-table-wrap { overflow-x: auto; max-width: 100%; }
+.grid-table { border-collapse: collapse; width: 100%; font-size: 14px; }
+.grid-table th, .grid-table td { padding: 5px 6px; text-align: left; border-bottom: 1px solid var(--panel-border); }
+.grid-table td.cell { text-align: center; font-weight: 600; background: color-mix(in srgb, var(--cell) 22%, transparent); }
+.grid-table .sort, .grid-table .linkish { font: inherit; color: var(--text); background: none; border: 0; padding: 4px 0; cursor: pointer; text-align: left; min-height: 32px; }
+.grid-table .linkish { text-decoration: underline; overflow-wrap: anywhere; }
+.filters { margin: 8px 0; }
+.filter-label { font-weight: 600; }
+.export-link { color: var(--text); text-decoration: underline; }
+.export-dir { overflow-wrap: anywhere; }
+@media (max-width: 759.98px) {
+  .ov-grid, .sides { grid-template-columns: minmax(0, 1fr); }
+  .hbar { grid-template-columns: minmax(0, 1fr) auto; }
+  .hbar-track { grid-column: 1 / -1; grid-row: 2; }
+}
+.ov-radar .chart { min-width: 260px; }
+.radar text { font-size: 15px; }
+
+/* Модели */
+.models-wrap { margin-top: 14px; }
+.models { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.model-card { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--panel-border); border-left: 5px solid var(--verdict); background: color-mix(in srgb, var(--verdict) 10%, transparent); min-width: 0; }
+.model-name { overflow-wrap: anywhere; }
+.model-verdict { font-weight: 700; }
+.model-facts, .model-metric, .model-note { font-size: 13px; overflow-wrap: anywhere; }
+.model-file { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }

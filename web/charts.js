@@ -145,7 +145,7 @@
   // 7, 11. Линия по точкам: series [{ name, points: [number|null], color }], labels - подписи
   // по X (прореживаются, чтобы не налезали).
   function line(series, labels, opts = {}) {
-    const W = 560;
+    const W = opts.width || 560;
     const H = 220;
     const L = 46;
     const B = 34;

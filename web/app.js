@@ -9,8 +9,18 @@
   const THEME_KEY = 'projectscore-theme';
   const LANG_KEY = 'projectscore-lang';
 
-  const state = { lang: 'ru', projects: [], filter: '', report: null, current: null, busy: false, error: null, loading: null, reqId: 0, job: null, runOpts: { look: true, speed: false, flaky: false, probe: false, mutants: false, full: false }, covFile: null, pollMs: 1000 };
+  const state = { lang: 'ru', projects: [], filter: '', report: null, current: null, busy: false, error: null, loading: null, reqId: 0, job: null, runOpts: { look: true, speed: false, flaky: false, probe: false, mutants: false, full: false }, covFile: null, pollMs: 1000,
+    view: 'project', history: {}, exported: null, untrusted: new Set(), confirmRun: false, rating: null, ratingJob: null, ratingSort: { col: 1, desc: true }, ratingLang: '', ratingSection: '', lan: null };
   const $ = (id) => document.getElementById(id);
+
+  // С телефона страница открыта по ссылке с ключом: ключ уходит в каждый запрос к API.
+  const KEY = new URLSearchParams(window.location.search).get('key');
+  function api(url, opts = {}) {
+    const o = Object.assign({}, opts);
+    if (KEY) o.headers = Object.assign({}, opts.headers, { 'X-PS-Key': KEY });
+    return window.fetch(url, o);
+  }
+  const postJson = (url, body) => api(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
   function store(key, value) { try { localStorage.setItem(key, value); } catch (e) { /* приватный режим */ } }
   function stored(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
@@ -93,6 +103,7 @@
     renderProjects();
     renderForm();
     renderResult();
+    renderLan();
   }
 
   // ---------- Проекты ----------
@@ -148,7 +159,7 @@
     let report = null;
     let error = null;
     try {
-      const r = await fetch('/api/score', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: p }) });
+      const r = await api('/api/score', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: p }) });
       const data = await r.json();
       if (r.status === 404) error = { key: 'error.notFolder', params: { path: p } };
       else if (!r.ok) error = { key: 'error.server', params: { msg: data.error || r.status } };
@@ -163,6 +174,7 @@
     state.busy = false;
     renderForm();
     renderResult();
+    if (report) loadHistory(report.project.path);
   }
 
   // Загрузка: скелетон разделов и строка «Считаю ...» вместо чисел прежнего проекта.
@@ -198,6 +210,9 @@
   function renderResult() {
     const box = $('result');
     box.textContent = '';
+    for (const [id, v] of [['tab-project', 'project'], ['tab-rating', 'rating']]) $(id).setAttribute('aria-selected', String(state.view === v));
+    $('score-form').hidden = state.view === 'rating';
+    if (state.view === 'rating') { renderRating(box); return; }
     const r = state.report;
     if (state.loading) { renderLoading(box); return; }
     if (!r) { if (!state.error) renderWelcome(box); return; }
@@ -218,6 +233,7 @@
     who.append(chips);
     sum.append(big, who);
     box.append(sum);
+    box.append(renderOverview(r));
 
     const secs = el('div', 'panel');
     secs.append(el('h2', null, t('result.sections')));
@@ -251,12 +267,325 @@
       const p = details(`${t(`section.${s.id}`)}: ${t('result.checks')}`, s, { details: s.id });
       if (s.id === 'code' && s.tiles && s.tiles.length) p.append(renderTiles(s.tiles));
       if (s.id === 'look' && s.shots && s.shots.length) p.append(renderShots(s.shots));
+      if (s.id === 'tests' && s.runs && s.runs.length) p.append(renderTestCharts(s.runs));
+      if (s.id === 'speed' && s.run && s.run.launches && s.run.launches.length) p.append(renderMemory(s.run));
       box.append(p);
     }
     for (const x of Object.values(r.extras || {})) {
-      box.append(details(`${t(`extra.${x.id}`)} (${t('result.noScore')})`, x, { extra: x.id }));
+      const p = details(`${t(`extra.${x.id}`)} (${t('result.noScore')})`, x, { extra: x.id });
+      if (x.id === 'models' && x.tiles && x.tiles.length) p.append(renderModels(x.tiles));
+      box.append(p);
     }
     fitTileLabels();
+  }
+
+  // ---------- Модели: плитка на каждую - хорошо / приемлемо / слабо / не замерено ----------
+  const VERDICT_COLOR = { good: 'var(--good)', ok: 'var(--mid)', weak: 'var(--bad)', unmeasured: 'var(--muted)' };
+  function renderModels(tiles) {
+    const wrap = el('div', 'models-wrap');
+    wrap.append(el('h3', null, t('models.title')));
+    const grid = el('div', 'models');
+    for (const m of tiles) {
+      const c = el('div', 'model-card');
+      c.style.setProperty('--verdict', VERDICT_COLOR[m.verdict]);
+      c.dataset.verdict = m.verdict;
+      c.append(el('strong', 'model-name', m.model), el('span', `model-verdict v-${m.verdict}`, t(`models.${m.verdict}`)));
+      const facts = [`${num(m.sizeMB)} MB`];
+      if (m.params) facts.push(t('models.params', { n: m.params.toLocaleString(state.lang === 'ru' ? 'ru-RU' : 'en-US') }));
+      c.append(el('span', 'model-facts', facts.join(' · ')));
+      if (m.metric) c.append(el('span', 'model-metric', t('models.metric', { metric: m.metric, value: num(m.value), ok: m.ok === null ? '-' : num(m.ok), good: m.good === null ? '-' : num(m.good) })));
+      if (m.verdict !== 'unmeasured' && !m.heldOut) c.append(el('span', 'model-note', t('models.notHeldOut')));
+      if (m.training) c.append(el('span', 'model-note', t('models.training')));
+      c.append(el('span', 'model-file mono', m.file));
+      grid.append(c);
+    }
+    wrap.append(grid);
+    return wrap;
+  }
+
+  // ---------- Итог: кольцо, лепестки, стороны, «за что снято», тренд, отчёт файлом ----------
+  // Ширина линейного графика в единицах SVG под окно: подписи на телефоне не мельчают.
+  function lineWidth() {
+    return window.innerWidth < 760 ? 330 : 560;
+  }
+
+  function chartBox(title, child, cls) {
+    const b = el('div', `chart-box ${cls || ''}`);
+    b.append(el('h3', null, title), child);
+    return b;
+  }
+
+  function renderOverview(r) {
+    const L = state.lang;
+    const C = window.PSCharts;
+    const p = el('div', 'panel overview');
+    p.dataset.overview = '1';
+    p.append(el('h2', null, t('ov.title')));
+    const grid = el('div', 'ov-grid');
+    grid.append(chartBox(t('ov.ring'), C.ring(r.overall.score, `${t('result.overall')}: ${r.overall.score === null ? t('result.notChecked') : r.overall.score}`), 'ov-ring'));
+    const items = r.sections.map((s) => ({ label: t(`section.${s.id}`), short: t(`short.${s.id}`), value: s.score }));
+    grid.append(chartBox(t('ov.radar'), C.radar(items, t('ov.radar')), 'ov-radar'));
+    p.append(grid);
+    const sm = r.summary || { strengths: [], weaknesses: [], lost: [] };
+    const sides = el('div', 'sides');
+    const listBox = (title, arr, cls) => {
+      const b = el('div', `side-list ${cls}`);
+      b.append(el('h3', null, title));
+      if (!arr.length) b.append(el('p', 'hint', t('ov.none')));
+      const ul = el('ul');
+      for (const x of arr) { const li = el('li'); if (x.level) li.append(levelChip(x.level), document.createTextNode(' ')); li.append(document.createTextNode(x.text[L])); ul.append(li); }
+      b.append(ul);
+      return b;
+    };
+    sides.append(listBox(t('ov.strengths'), sm.strengths, 'strong'), listBox(t('ov.weaknesses'), sm.weaknesses, 'weak'));
+    p.append(sides);
+    if (sm.lost.length) {
+      const items2 = sm.lost.map((l) => ({ label: t(`section.${l.section}`), value: l.total, note: `-${l.total}`, color: 'var(--bad)', title: l.rules.map((x) => `${x.title[L]}: -${x.points}`).join('\n') }));
+      p.append(chartBox(t('ov.lost'), C.bars(items2, { max: 100, cls: 'lost' }), 'ov-lost'));
+    }
+    const hist = state.history[r.project.path];
+    if (hist && hist.length >= 2) {
+      const labels = hist.map((h) => (h.version ? `v${h.version}` : h.date.slice(5, 10)));
+      const series = [{ name: t('ov.overall'), points: hist.map((h) => h.overall), color: 'var(--accent)' }];
+      const tests = hist.map((h) => (h.tests && h.tests.total !== undefined ? h.tests.total : null));
+      const tc = el('div');
+      tc.append(C.line(series, labels, { min: 0, max: 100, label: t('ov.trend'), width: lineWidth() }));
+      if (tests.some((x) => x !== null)) tc.append(C.line([{ name: t('ov.tests'), points: tests, color: 'var(--good)' }], labels, { label: t('ov.testsTrend'), width: lineWidth() }));
+      p.append(chartBox(t('ov.trend'), tc, 'ov-trend'));
+    } else {
+      p.append(el('p', 'hint', t('ov.trendHint')));
+    }
+    const row = el('div', 'run-row');
+    const ex = el('button', 'btn', t('export.button'));
+    ex.type = 'button';
+    ex.id = 'export';
+    ex.addEventListener('click', () => exportReport());
+    row.append(ex);
+    if (state.exported && state.exported.path === r.project.path) {
+      for (const k of ['html', 'md']) {
+        const a = el('a', 'export-link', t(`export.${k}`));
+        a.href = `/api/report-file?file=${encodeURIComponent(state.exported[k])}${KEY ? `&key=${KEY}` : ''}`;
+        a.target = '_blank';
+        a.rel = 'noopener';
+        row.append(a);
+      }
+      row.append(el('span', 'hint export-dir mono', state.exported.dir));
+    }
+    p.append(row);
+    return p;
+  }
+
+  async function loadHistory(p) {
+    try { state.history[p] = await (await api(`/api/history?path=${encodeURIComponent(p)}`)).json(); } catch (e) { state.history[p] = []; }
+    if (state.report && state.report.project.path === p) renderResult();
+  }
+
+  async function exportReport() {
+    const r = state.report;
+    try {
+      const res = await postJson('/api/export', { path: r.project.path, lang: state.lang });
+      const data = await res.json();
+      if (res.ok) state.exported = Object.assign({ path: r.project.path }, data);
+      else state.error = { key: 'error.server', params: { msg: data.error || res.status } };
+    } catch (e) { state.error = { key: 'error.server', params: { msg: e.message } }; }
+    renderForm();
+    renderResult();
+  }
+
+  // Тесты: тепловая карта покрытия по файлам и мутанты.
+  function renderTestCharts(runs) {
+    const C = window.PSCharts;
+    const wrap = el('div', 'test-charts');
+    const files = runs.flatMap((r) => (r.files || []).map((f) => Object.assign({ lang: r.lang }, f))).filter((f) => !f.ui);
+    if (files.length) {
+      const items = files.map((f) => ({ label: f.file, value: f.branches.total ? pct(f.branches.covered, f.branches.total) : pct(f.lines.covered, f.lines.total), f }));
+      items.sort((a, b) => (a.value ?? 101) - (b.value ?? 101));
+      wrap.append(chartBox(t('charts.heat'), C.heat(items, { onClick: (it) => openFile(it.f) }), 'heat-box'));
+    }
+    const mut = runs.filter((r) => r.mutants && r.mutants.total);
+    if (mut.length) {
+      const items = [];
+      for (const r of mut) {
+        items.push({ label: `${r.lang}: ${t('charts.caught')}`, value: r.mutants.caught, color: 'var(--good)' });
+        items.push({ label: `${r.lang}: ${t('charts.survived')}`, value: r.mutants.total - r.mutants.caught, color: 'var(--bad)' });
+      }
+      wrap.append(chartBox(t('charts.mutants'), C.bars(items), 'mut-box'));
+    }
+    return wrap;
+  }
+
+  // Скорость: память по запускам подряд.
+  function renderMemory(run) {
+    const C = window.PSCharts;
+    const labels = run.launches.map((_, i) => String(i + 1));
+    return chartBox(t('charts.memory'), C.line([{ name: 'MB', points: run.launches, color: 'var(--accent)' }], labels, { label: t('charts.memory'), width: lineWidth() }), 'mem-box');
+  }
+
+  // ---------- Рейтинг «все мои» ----------
+  function renderRating(box) {
+    const C = window.PSCharts;
+    const p = el('div', 'panel rating');
+    p.dataset.rating = '1';
+    p.append(el('h2', null, t('rating.title')), el('p', 'hint', t('rating.hint')));
+    const row = el('div', 'run-row');
+    const job = state.ratingJob;
+    const active = job && (job.status === 'queued' || job.status === 'running');
+    const go = el('button', 'btn btn-primary', t('rating.start'));
+    go.type = 'button';
+    go.id = 'rate-all';
+    go.disabled = !!active;
+    go.addEventListener('click', () => startRating());
+    row.append(go);
+    if (active) {
+      const cancel = el('button', 'btn', t('run.cancel'));
+      cancel.type = 'button';
+      cancel.id = 'rate-cancel';
+      cancel.addEventListener('click', () => postJson(`/api/jobs/${job.id}/cancel`, {}).catch(() => {}));
+      const last = job.steps.length ? job.steps[job.steps.length - 1] : null;
+      const st = el('span', 'run-status');
+      st.setAttribute('role', 'status');
+      st.append(el('span', 'spinner'), el('span', null, last ? t('rating.progress', { i: last.i, n: last.n, name: last.name }) : t('step.queued')));
+      row.append(cancel, st);
+    }
+    p.append(row);
+    box.append(p);
+    const data = state.rating;
+    if (!data || !data.rows || !data.rows.length) { p.append(el('p', 'hint', t('rating.empty'))); return; }
+    p.append(el('p', 'hint', t('rating.when', { date: data.date.slice(0, 16).replace('T', ' '), n: data.rows.length })));
+    // Фильтры: язык и раздел.
+    const filters = el('div', 'run-row filters');
+    const langs = [...new Set(data.rows.flatMap((x) => x.langs || []))].sort();
+    const sel = (id, label, options, value, onChange) => {
+      const l = el('label', 'filter-label');
+      l.htmlFor = id;
+      l.textContent = label;
+      const s = el('select', 'field');
+      s.id = id;
+      for (const [v, txt] of options) { const o = el('option', null, txt); o.value = v; if (v === value) o.selected = true; s.append(o); }
+      s.addEventListener('change', () => onChange(s.value));
+      filters.append(l, s);
+    };
+    sel('rating-lang', t('rating.lang'), [['', t('rating.all')], ...langs.map((x) => [x, x])], state.ratingLang, (v) => { state.ratingLang = v; renderResult(); });
+    const SECS = ['tests', 'code', 'security', 'look', 'build', 'docs', 'speed'];
+    sel('rating-section', t('rating.section'), [['', t('rating.overall')], ...SECS.map((x) => [x, t(`section.${x}`)])], state.ratingSection, (v) => { state.ratingSection = v; renderResult(); });
+    p.append(filters);
+    let rows = data.rows.filter((x) => !state.ratingLang || (x.langs || []).includes(state.ratingLang));
+    const valOf = (x) => (state.ratingSection ? x.sections[state.ratingSection] : x.overall);
+    // Таблица «проекты x разделы» цветом, сортировка по столбцу.
+    // В узком окне все семь разделов не влезают: остаются общий балл и выбранный раздел.
+    const shownSecs = window.innerWidth < 760 ? (state.ratingSection ? [state.ratingSection] : []) : SECS;
+    const cols = [t('rating.project'), t('rating.overall'), ...shownSecs.map((x) => t(`short.${x}`))];
+    if (state.ratingSort.col > cols.length - 1) state.ratingSort = { col: 1, desc: true };
+    const sortKey = (x) => (state.ratingSort.col === 1 ? x.overall : state.ratingSort.col === 0 ? x.title : x.sections[shownSecs[state.ratingSort.col - 2]]);
+    rows = rows.slice().sort((a, b) => {
+      const va = sortKey(a);
+      const vb = sortKey(b);
+      if (typeof va === 'string') return state.ratingSort.desc ? vb.localeCompare(va) : va.localeCompare(vb);
+      const na = va === null || va === undefined ? -1 : va;
+      const nb = vb === null || vb === undefined ? -1 : vb;
+      return state.ratingSort.desc ? nb - na : na - nb;
+    });
+    const tableRows = rows.map((x) => ({ label: x.title || x.name, cells: [x.overall, ...shownSecs.map((s) => x.sections[s])], onClick: () => { state.view = 'project'; $('path').value = x.path; score(x.path); } }));
+    p.append(chartBox(t('charts.table'), C.table(cols, tableRows, { sorted: state.ratingSort.col, desc: state.ratingSort.desc, onSort: (i) => { state.ratingSort = { col: i, desc: state.ratingSort.col === i ? !state.ratingSort.desc : i !== 0 }; renderResult(); } }), 'table-box'));
+    const ranked = rows.filter((x) => valOf(x) !== null && valOf(x) !== undefined).sort((a, b) => valOf(b) - valOf(a));
+    p.append(chartBox(t('charts.rating'), C.bars(ranked.map((x) => ({ label: x.title || x.name, value: valOf(x), color: C.scoreColor(valOf(x)) })), { max: 100 }), 'rank-box'));
+    const names = { A: t('level.name.A'), B: t('level.name.B'), V: t('level.name.V') };
+    p.append(chartBox(t('charts.counts'), C.stacked(rows.map((x) => ({ label: x.title || x.name, A: x.counts.A, B: x.counts.B, V: x.counts.V })), names), 'counts-box'));
+  }
+
+  async function startRating() {
+    try {
+      const r = await postJson('/api/rate-all', {});
+      const data = await r.json();
+      state.ratingJob = { id: data.id, status: 'queued', steps: [] };
+      renderResult();
+      pollRating(data.id);
+    } catch (e) { state.error = { key: 'error.server', params: { msg: e.message } }; renderForm(); }
+  }
+
+  async function pollRating(id) {
+    let j = null;
+    try { j = await (await api(`/api/jobs/${id}`)).json(); } catch (e) { j = null; }
+    if (!state.ratingJob || state.ratingJob.id !== id) return;
+    if (j) {
+      state.ratingJob.status = j.status;
+      state.ratingJob.steps = j.steps || [];
+      if (j.status === 'done' || j.status === 'cancelled') {
+        try { state.rating = await (await api('/api/rating')).json(); } catch (e) { /* останется прежний */ }
+      }
+    }
+    if (state.view === 'rating') renderResult();
+    if (!j || j.status === 'queued' || j.status === 'running') setTimeout(() => pollRating(id), state.pollMs);
+  }
+
+  async function showView(v) {
+    state.view = v;
+    if (v === 'rating' && !state.rating) {
+      try { state.rating = await (await api('/api/rating')).json(); } catch (e) { state.rating = null; }
+    }
+    renderResult();
+  }
+
+  // ---------- Ввод ссылкой и ZIP ----------
+  async function importUrl() {
+    const u = $('url').value.trim();
+    if (!u) return;
+    state.error = null;
+    try {
+      const r = await postJson('/api/import', { url: u });
+      const data = await r.json();
+      if (!r.ok) { state.error = { key: 'import.bad' }; renderForm(); return; }
+      state.busy = true;
+      renderForm();
+      for (;;) {
+        const j = await (await api(`/api/jobs/${data.id}`)).json();
+        if (j.status === 'done') { state.busy = false; afterImport(j.result.path); return; }
+        if (j.status === 'failed' || j.status === 'cancelled') { state.busy = false; state.error = { key: 'error.server', params: { msg: j.error || j.status } }; renderForm(); return; }
+        await new Promise((ok) => setTimeout(ok, state.pollMs));
+      }
+    } catch (e) { state.busy = false; state.error = { key: 'error.server', params: { msg: e.message } }; renderForm(); }
+  }
+
+  async function importZip(file) {
+    if (!file) return;
+    state.error = null;
+    try {
+      const r = await api(`/api/import-zip?name=${encodeURIComponent(file.name)}`, { method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: file });
+      const data = await r.json();
+      if (!r.ok) { state.error = { key: 'import.badZip' }; renderForm(); return; }
+      afterImport(data.path);
+    } catch (e) { state.error = { key: 'error.server', params: { msg: e.message } }; renderForm(); }
+  }
+
+  function afterImport(p) {
+    state.untrusted.add(p);
+    $('path').value = p;
+    score(p);
+  }
+
+  // ---------- Доступ с телефона ----------
+  async function toggleLan() {
+    const on = !(state.lan && state.lan.enabled);
+    try {
+      const r = await postJson('/api/lan', { enable: on });
+      const data = await r.json();
+      state.lan = r.ok ? (on ? { enabled: true, url: data.url } : { enabled: false }) : { enabled: false, error: data.error || r.status };
+    } catch (e) { state.lan = { enabled: false, error: e.message }; }
+    renderLan();
+  }
+
+  function renderLan() {
+    const box = $('lan-info');
+    box.textContent = '';
+    $('phone').textContent = t(state.lan && state.lan.enabled ? 'lan.close' : 'lan.button');
+    if (!state.lan) return;
+    if (state.lan.error) { box.append(el('p', 'error', t('lan.error', { msg: state.lan.error }))); return; }
+    if (state.lan.enabled && state.lan.url) {
+      box.append(el('p', 'hint', t('lan.open')));
+      const a = el('a', 'mono lan-url', state.lan.url);
+      a.href = state.lan.url;
+      box.append(a);
+    }
   }
 
   // Подпись плитки, которая не влезает целиком, убирается (имя остаётся во всплывающей подсказке):
@@ -292,7 +621,7 @@
     go.type = 'button';
     go.id = 'run-start';
     go.disabled = !!active;
-    go.addEventListener('click', () => startRun());
+    go.addEventListener('click', () => startRun(false));
     row.append(go);
     if (active) {
       const cancel = el('button', 'btn', t('run.cancel'));
@@ -304,6 +633,12 @@
       st.setAttribute('role', 'status');
       st.append(el('span', 'spinner'), el('span', null, t('run.step', { step: t(`step.${last}`) })));
       row.append(cancel, st);
+    } else if (job && job.status === 'confirm') {
+      const yes = el('button', 'btn btn-primary', t('run.confirmYes'));
+      yes.type = 'button';
+      yes.id = 'run-confirm';
+      yes.addEventListener('click', () => startRun(true));
+      row.append(el('span', 'run-status warn', t('run.confirm')), yes);
     } else if (job && job.status !== 'done') {
       row.append(el('span', `run-status ${job.status}`, t(`run.${job.status}`, { msg: job.error || '' })));
     }
@@ -311,12 +646,14 @@
     return p;
   }
 
-  async function startRun() {
+  async function startRun(confirm) {
     const p = state.current;
     if (!p) return;
     try {
-      const r = await fetch('/api/deep', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: p, parts: state.runOpts }) });
+      const r = await api('/api/deep', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: p, parts: state.runOpts, confirm: confirm === true }) });
       const data = await r.json();
+      // Код по ссылке или из ZIP: сначала спросить, можно ли запускать его тесты.
+      if (r.status === 409) { state.job = { path: p, status: 'confirm', steps: [] }; renderResult(); return; }
       if (!r.ok) { state.job = { path: p, status: 'failed', steps: [], error: data.error || String(r.status) }; renderResult(); return; }
       state.job = { id: data.id, path: p, status: 'queued', steps: [] };
       renderResult();
@@ -330,13 +667,13 @@
   async function pollJob(id) {
     if (!state.job || state.job.id !== id) return;
     let j;
-    try { j = await (await fetch(`/api/jobs/${id}`)).json(); } catch (e) { j = null; }
+    try { j = await (await api(`/api/jobs/${id}`)).json(); } catch (e) { j = null; }
     if (!state.job || state.job.id !== id) return;
     if (j) {
       state.job.status = j.status;
       state.job.steps = j.steps || [];
       state.job.error = j.error;
-      if (j.status === 'done' && state.current === state.job.path) state.report = j.result;
+      if (j.status === 'done' && state.current === state.job.path) { state.report = j.result; loadHistory(j.result.project.path); }
     }
     renderResult();
     if (!j || j.status === 'queued' || j.status === 'running') setTimeout(() => pollJob(id), state.pollMs);
@@ -344,7 +681,7 @@
 
   async function cancelRun() {
     if (!state.job || !state.job.id) return;
-    try { await fetch(`/api/jobs/${state.job.id}/cancel`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); } catch (e) { /* ответит опрос */ }
+    try { await api(`/api/jobs/${state.job.id}/cancel`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); } catch (e) { /* ответит опрос */ }
   }
 
   // ---------- Снимки вида (раздел «Вид») ----------
@@ -443,7 +780,7 @@
     state.covFile = { file: f.file, data: f, text: null, error: null };
     renderResult();
     try {
-      const r = await fetch(`/api/source?path=${encodeURIComponent(root)}&file=${encodeURIComponent(f.file)}`);
+      const r = await api(`/api/source?path=${encodeURIComponent(root)}&file=${encodeURIComponent(f.file)}`);
       const data = await r.json();
       if (!state.covFile || state.covFile.file !== f.file) return;
       if (r.ok) state.covFile.text = data.text; else state.covFile.error = data.error || String(r.status);
@@ -535,17 +872,26 @@
     let resizeTimer = null;
     window.addEventListener('resize', () => {
       clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(() => { if (state.report) renderResult(); }, 150);
+      resizeTimer = setTimeout(() => { if (state.report || state.view === 'rating') renderResult(); }, 150);
     });
     $('filter').addEventListener('input', (e) => { state.filter = e.target.value; renderProjects(); });
     $('score-form').addEventListener('submit', (e) => { e.preventDefault(); score($('path').value); });
+    $('tab-project').addEventListener('click', () => showView('project'));
+    $('tab-rating').addEventListener('click', () => showView('rating'));
+    $('import').addEventListener('click', () => importUrl());
+    $('zip-btn').addEventListener('click', () => $('zip').click());
+    $('zip').addEventListener('change', (e) => importZip(e.target.files[0]));
+    $('phone').addEventListener('click', () => toggleLan());
     setLang(state.lang);
     try {
-      const st = await (await fetch('/api/state')).json();
+      const st = await (await api('/api/state')).json();
       $('ver').textContent = `v${st.version}`;
+      state.lan = st.lan || null;
+      if (st.fromLan) $('phone').hidden = true;
+      renderLan();
     } catch (e) { /* сервер ответит позже */ }
     try {
-      state.projects = await (await fetch('/api/projects')).json();
+      state.projects = await (await api('/api/projects')).json();
     } catch (e) {
       state.projects = [];
     }
@@ -553,6 +899,6 @@
     renderProjects();
   }
 
-  window.ProjectScoreApp = { setTheme, setLang, score, state };
+  window.ProjectScoreApp = { setTheme, setLang, score, state, showView };
   init();
 }());

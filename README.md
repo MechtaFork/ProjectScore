@@ -10,61 +10,68 @@ build and release, docs, speed and memory. Strengths, weaknesses and a list of f
 
 Code, tests and docs are written by Claude (Anthropic) in Claude Code. Ideas, testing and decisions - Alexey.
 
-## Status
+![Project page](docs/screenshots/project.png)
 
-Stage 1 of 9 is done: the server, the page, the project list, the command line and the **Docs** section with
-our own rules. The other six sections are shown as "not checked" with the stage that brings them; they never
-count as zero and stay out of the overall score. The plan is in the design note
-([docs/superpowers/specs/2026-10-24-projectscore-design.md](docs/superpowers/specs/2026-10-24-projectscore-design.md),
-in Russian).
+## What it checks
 
-| Section | Weight | State |
+| Section | Weight | What |
 |---|---|---|
-| Tests | 35 | stages 3-4 |
-| Code | 20 | stage 6 |
-| Security and privacy | 15 | stage 2 |
-| Look | 10 | stage 7 |
-| Build and release | 10 | stage 2 |
-| Docs | 5 | **works** |
-| Speed and memory | 5 | stage 8 |
+| Tests | 35 | tests exist, tests without checks, permanent skips, seeded laws; by button: Python (pytest/unittest, coverage.py), JS (node --test/jest/mocha under c8), C# (dotnet test, coverlet), Teardown mods (ci_all.py) in a temporary copy, branch coverage of the core (goal 90 %) and of code without windows (80 %), coverage map, slow and flaky tests, the "green on any code" probe, the project's own mutate script |
+| Code | 20 | function complexity, long functions and files, duplicates, dead code, ruff / luacheck / dotnet build warnings, a treemap of complex places, risk = changed often and poorly covered |
+| Security and privacy | 15 | secrets in files and in git history, personal data (from the repo's git config and Steam folders, never hard-coded), what goes to GitHub (github-main), npm audit / pip-audit / dotnet vulnerable packages |
+| Look | 10 | readability laws in the project's tests, markup accessibility; by button: headless snapshots in 3 sizes and 2 colour schemes with laws on what is drawn (font, WCAG contrast, overlaps, cut text, side scroll, touch targets) |
+| Build and release | 10 | version in two places, InstallAll line, last tag, GitHub release, CI of the last commit on Gitea, PC = Gitea |
+| Docs | 5 | README in two languages and its header, license, CHANGELOG for every version, our rules, interface texts (typos, untranslated strings, plurals, decimal dots), Steam Workshop texts of mods |
+| Speed and memory | 5 | build size; by button: start time, memory after start and after idling, CPU while idle, long frames, 20 launches in a row (memory and handles do not grow), garbage in settings does not crash |
 
-## What the Docs section checks
+No score, separate blocks: repository health, project memory, models (size, parameters, claimed metric against
+the threshold of its type, measured on held-out data or not), the project-cycle skill requirements as ticks.
 
-- README in English and Russian (`README.md` + `README.ru.md`, or a Russian `README.md` + `README.en.md`).
-- The README header: all badges on one line, a Status badge, the Built with Claude Code badge last, an empty line,
-  then the authorship line as its own paragraph in the language of the file.
-- A license file; a CHANGELOG section for every version (git tags and versions written in the project).
-- Our rules: no long dashes in Markdown, no mention of a dropped donation service, the version written in two places
-  matches (installer `.iss`/`.nsi` vs `.csproj`/`package.json`/Python, `pyproject.toml` vs `__version__`,
-  `package-lock.json` vs `package.json`), a released program with an installer has its line in InstallAll.
-
+A section that cannot be checked yet is shown as "not checked" and stays out of the overall score - never a zero.
 Each finding has a level - A (breaks), B (noticeable), C (minor) - a file and line, why it is bad and how to fix it.
 A section starts at 100 and loses 30 / 15 / 5 points per finding; one rule takes off at most two of its findings.
-The project is only read: nothing in it is written, and git is used only with read-only commands.
-A line with the mark `projectscore: ignore` is skipped by the text rules (for files that quote a rule on purpose).
+
+The checked project is only read: tests, snapshots and launches run in a temporary copy, programs are started only
+invisibly and only with a temporary profile, programs with a printer, camera or ports are never started.
+
+![Rating of all projects](docs/screenshots/rating.png)
+
+## On the page
+
+- The summary: a ring with the overall score, a radar of sections, strengths and weaknesses, points lost per
+  section, a trend over earlier scores (history is saved for every score), a report file (Markdown and HTML).
+- Rating of all projects: a quick score of every project, a projects x sections colour table with sorting,
+  filters by language and section, a ranking and A/B/C findings per project.
+- A repository link (git clone into a temporary folder) or a ZIP; their tests run only after you confirm.
+- Phone access by button: the server also listens on the home network address, the Windows firewall rule is added
+  with administrator rights (Windows asks), the link carries an access key; "Close the port" removes both.
+- Five themes, Russian and English, a narrow window from 360 px.
+
+![Code treemap](docs/screenshots/code-tiles.png)
 
 ## Run
 
-Needs Node.js 20 or newer.
+Needs Node.js 20 or newer. On Windows: double-click `Посмотреть-ProjectScore.bat`.
 
 ```
 npm install
-node bin/projectscore.js serve --open        # the page at http://127.0.0.1:4777/
-node bin/projectscore.js <folder> --json      # one project, JSON for agents
-node bin/projectscore.js <folder> --lang en   # one project, plain text
+node bin/projectscore.js serve --open              # the page at http://127.0.0.1:4777/
+node bin/projectscore.js <folder> --json            # one project, JSON for agents
+node bin/projectscore.js <folder> --deep [--look] [--speed] [--flaky] [--probe] [--mutants]
 ```
 
-The server listens on 127.0.0.1 only. Settings (optional) are read from `%LOCALAPPDATA%\ProjectScore\settings.json`:
-`port`, `projectsRoot`, `catalogFile`, `installAllFile`, `owners`, `skip`. A broken file falls back to defaults.
+Data lives in `%LOCALAPPDATA%\ProjectScore` (history, reports, snapshots, the last rating, optional
+`settings.json`: `port`, `projectsRoot`, `catalogFile`, `installAllFile`, `owners`, `skip`, `giteaTokenFile`,
+`memoryRoot`, `network`, `audit`). A broken settings file falls back to defaults.
 
 ## Tests
 
 ```
-npm test                 # laws: node:test + fast-check, sample projects in tests/fixtures
+npm test                 # 229 laws: node:test + fast-check, sample projects, fake apps
 npm run test:cov         # branch coverage of all code without windows, threshold 80 %
 npm run test:cov-core    # branch coverage of the core, threshold 90 %
-npm run test:app         # page laws in headless Chromium: 5 themes, 2 languages, 360 px, contrast, overlaps
-npm run mutate           # mutation testing: every law has to catch its mutant
+npm run test:app         # 25 page laws in headless Chromium: 5 themes, 2 languages, 360 px, contrast, overlaps
+npm run mutate           # 164 mutants: every law has to catch its mutant
 ```
 
 ## License

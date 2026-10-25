@@ -17,6 +17,7 @@ const code = require('./analyzers/code');
 const look = require('./analyzers/look');
 const speed = require('./analyzers/speed');
 const cycle = require('./analyzers/cycle');
+const models = require('./analyzers/models');
 const { summarize } = require('./summary');
 const { projectVersion } = require('./history');
 const pkg = require('../../package.json');
@@ -53,6 +54,8 @@ function scoreProject(dir, opts = {}) {
     extras,
   };
   // Требования скилла project-cycle галочками и итог словами (этап 9).
+  const mdl = models.analyze(root, o);
+  if (mdl) report.extras.models = mdl;
   report.extras.cycle = cycle.analyze(root, report, o);
   report.summary = summarize(report);
   return report;

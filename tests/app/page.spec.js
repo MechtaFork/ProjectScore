@@ -115,7 +115,7 @@ async function lookProblems(page) {
     for (const el of all) {
       const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
       const isField = el.tagName === 'INPUT' && el.value;
-      if ((!own && !isField) || !visible(el)) continue;
+      if ((!own && !isField) || !visible(el) || el.closest('svg')) continue; // подписи графиков - свой закон chartLabelProblems
       const cs = getComputedStyle(el);
       const size = parseFloat(cs.fontSize);
       const label = `${el.tagName.toLowerCase()}.${el.className || el.id} "${(el.textContent || el.value).trim().slice(0, 30)}"`;
@@ -402,4 +402,106 @@ test('look: "check the look" makes six headless snapshots, finds the pale text, 
       expect(await lookProblems(page)).toEqual([]);
     }
   }
+});
+
+// Графики: подписи SVG не налезают друг на друга и не выходят за рамку графика.
+async function chartLabelProblems(page) {
+  return page.evaluate(() => {
+    const out = [];
+    for (const svg of document.querySelectorAll('svg.chart')) {
+      const box = svg.getBoundingClientRect();
+      const texts = [...svg.querySelectorAll('text')].map((t) => ({ t: t.textContent, r: t.getBoundingClientRect() }));
+      for (const a of texts) {
+        if (a.r.left < box.left - 1 || a.r.right > box.right + 1) out.push(`label out of chart: ${a.t}`);
+        const size = parseFloat(getComputedStyle(svg.querySelector('text')).fontSize) * (box.width / svg.viewBox.baseVal.width);
+        if (size < 9.5) out.push(`chart label too small: ${size.toFixed(1)}px`);
+      }
+      for (let i = 0; i < texts.length; i++) for (let j = i + 1; j < texts.length; j++) {
+        const a = texts[i].r; const b = texts[j].r;
+        if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) out.push(`labels overlap: ${texts[i].t} / ${texts[j].t}`);
+      }
+    }
+    return out;
+  });
+}
+
+test('summary: ring, radar, strengths and weaknesses, points lost; trend after the second score; report file links', async ({ page }) => {
+  await open(page);
+  await scoreProject(page, 'DashApp');
+  await expect(page.locator('[data-overview] svg.ring')).toHaveCount(1);
+  await expect(page.locator('[data-overview] svg.radar text')).toHaveCount(7);
+  await expect(page.locator('.side-list.weak li').first()).toBeVisible();
+  await expect(page.locator('.ov-lost .hbar')).not.toHaveCount(0);
+  await scoreProject(page, 'Хороший образец');
+  await scoreProject(page, 'DashApp');
+  await expect(page.locator('.ov-trend svg.line')).not.toHaveCount(0);
+  await page.locator('#export').click();
+  await expect(page.locator('.export-link')).toHaveCount(2);
+  const href = await page.locator('.export-link').first().getAttribute('href');
+  const res = await page.request.get(base + href.slice(1));
+  expect(await res.text()).toMatch(/Отчёт ProjectScore/);
+  for (const theme of ['light', 'glass']) {
+    for (const size of [{ width: 360, height: 740 }, { width: 1280, height: 800 }]) {
+      await page.setViewportSize(size);
+      await page.evaluate((th) => { window.ProjectScoreApp.setTheme(th); window.ProjectScoreApp.setLang('ru'); }, theme);
+      await page.screenshot({ path: path.join(SHOTS, `overview-${theme}-${size.width}.png`), fullPage: true });
+      expect(await lookProblems(page)).toEqual([]);
+      expect(await chartLabelProblems(page)).toEqual([]);
+    }
+  }
+});
+
+test('rating of all: score all mine, progress, table sorted by a column, filter by language, bars and A/B/C', async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => { window.ProjectScoreApp.state.pollMs = 100; });
+  await page.locator('#tab-rating').click();
+  await expect(page.locator('#score-form')).toBeHidden();
+  await page.locator('#rate-all').click();
+  await expect(page.locator('.grid-table tbody tr')).toHaveCount(3, { timeout: 60000 });
+  await expect(page.locator('.rank-box .hbar')).toHaveCount(3);
+  await expect(page.locator('.counts-box .hbar')).toHaveCount(3);
+  const first = async () => page.locator('.grid-table tbody tr th').first().textContent();
+  const before = await first();
+  await page.locator('.grid-table thead .sort').nth(1).click();
+  expect(await first()).not.toBe(before);
+  await page.locator('#rating-lang').selectOption({ index: 0 });
+  await expect(page.locator('.grid-table tbody tr')).toHaveCount(3);
+  for (const theme of ['night', 'light']) {
+    for (const size of [{ width: 360, height: 740 }, { width: 1280, height: 800 }]) {
+      await page.setViewportSize(size);
+      await page.waitForTimeout(300);
+      await page.evaluate((th) => window.ProjectScoreApp.setTheme(th), theme);
+      await page.screenshot({ path: path.join(SHOTS, `rating-${theme}-${size.width}.png`), fullPage: true });
+      expect(await lookProblems(page)).toEqual([]);
+    }
+  }
+  await page.locator('.grid-table .linkish', { hasText: 'DashApp' }).click();
+  await expect(page.locator('.summary h2')).toHaveText('DashApp');
+  await expect(page.locator('#tab-project')).toHaveAttribute('aria-selected', 'true');
+});
+
+test('code from a ZIP: tests run only after "Yes, run"; phone access shows the link with a key', async ({ page }) => {
+  await open(page);
+  let confirmSeen = null;
+  await page.route('**/api/deep', async (route) => {
+    const body = JSON.parse(route.request().postData());
+    confirmSeen = body.confirm;
+    if (!body.confirm) return route.fulfill({ status: 409, contentType: 'application/json', body: '{"error":"confirm required","untrusted":true}' });
+    return route.fulfill({ status: 202, contentType: 'application/json', body: '{"id":"j901"}' });
+  });
+  await page.route('**/api/jobs/j901', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"id":"j901","status":"running","steps":[{"step":"tests.run"}]}' }));
+  await scoreProject(page, 'DashApp');
+  await page.locator('#run-start').click();
+  await expect(page.locator('.run-status.warn')).toContainText('Запустить его тесты');
+  expect(confirmSeen).toBe(false);
+  await page.locator('#run-confirm').click();
+  await expect(page.locator('.run-status')).toContainText('Идёт');
+  expect(confirmSeen).toBe(true);
+  await page.route('**/api/lan', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"url":"http://10.0.0.7:4777/?key=abcdefghijklmnop"}' }));
+  await page.locator('#more summary').click();
+  await page.locator('#phone').click();
+  await expect(page.locator('.lan-url')).toHaveText('http://10.0.0.7:4777/?key=abcdefghijklmnop');
+  await expect(page.locator('#phone')).toHaveText('Закрыть порт');
+  await page.setViewportSize({ width: 360, height: 740 });
+  expect(await lookProblems(page)).toEqual([]);
 });

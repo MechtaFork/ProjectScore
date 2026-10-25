@@ -162,6 +162,10 @@ test('import ZIP: a real archive is unpacked into a temp folder; not a zip - ref
     assert.strictEqual(path.basename(dir), 'MyApp', 'a single top folder is the project');
     assert.ok(fs.existsSync(path.join(dir, 'main.py')));
     assert.ok(importer.insideAll(path.dirname(dir)));
+    // Ссылка (junction) внутри распакованного - отказ: через неё можно выйти из папки.
+    fs.symlinkSync(src, path.join(dir, 'escape'), 'junction');
+    assert.strictEqual(importer.insideAll(path.dirname(dir)), false);
+    fs.unlinkSync(path.join(dir, 'escape'));
     await assert.rejects(importer.extractZip(Buffer.from('not a zip'), 'x.zip', { importsDir: imports }), (e) => e.code === 'ENOTZIP');
   } finally { rm(src); rm(imports); }
 });
@@ -269,9 +273,53 @@ test('project-cycle checklist: laws, coverage report, CI threshold, invisible wi
     const st = (id) => rep.extras.cycle.checks.find((c) => c.id === id).status;
     for (const id of ['cLaws', 'cCoverageReport', 'cCiThreshold', 'cLaunches', 'cBrokenSettings', 'cInvisible', 'cReadme', 'cChangelog']) assert.strictEqual(st(id), 'ok', id);
     assert.strictEqual(st('cCore90'), 'skip');
-    writeFiles(d, { 'README.md': '# X 1.0.0\n', 'playwright.config.js': 'use: { headless: false }' });
+    writeFiles(d, { 'README.md': '# X 1.0.0\n', 'playwright.config.js': 'use: { headless: false }', '.gitea/workflows/ci.yml': 'run: npm test\n' });
     const r2 = scoreProject(d, { ...QUIET });
+    assert.strictEqual(r2.extras.cycle.checks.find((c) => c.id === 'cCiThreshold').status, 'fail');
     assert.strictEqual(r2.extras.cycle.checks.find((c) => c.id === 'cReadme').status, 'fail');
     assert.strictEqual(r2.extras.cycle.checks.find((c) => c.id === 'cInvisible').status, 'fail');
   } finally { rm(d); }
+});
+
+test('edge cases: empty report sections, broken zip body, broken settings file, project without code, no-tests cycle', async () => {
+  const rep = scoreProject(path.join(FIXTURES, 'good'), { ...QUIET });
+  rep.summary = { strengths: [], weaknesses: [], lost: [] };
+  for (const s of rep.sections) s.findings = [];
+  rep.extras = {};
+  const md = exporter.toMarkdown(rep, 'en');
+  assert.ok(!/## Strengths/.test(md));
+  assert.match(exporter.toHtml(rep, 'ru'), /Замечаний нет/);
+  const imports = tmpDir('ps-badzip-');
+  try {
+    const fake = Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.alloc(64, 7)]);
+    await assert.rejects(importer.extractZip(fake, 'x.zip', { importsDir: imports }), (e) => e.code === 'EUNZIP');
+  } finally { rm(imports); }
+  const d = tmpDir();
+  try {
+    fs.writeFileSync(path.join(d, 'settings.json'), '[1,2]');
+    lan.saveSettings({ lan: false }, { dir: d });
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(d, 'settings.json'), 'utf8')), { lan: false });
+    fs.writeFileSync(path.join(d, 'settings.json'), '{broken');
+    lan.saveSettings({ port: 1 }, { dir: d });
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(d, 'settings.json'), 'utf8')), { port: 1 });
+    assert.ok(typeof lan.lanAddress() === 'string' || lan.lanAddress() === null);
+    assert.deepStrictEqual(rating.languages({ sections: [] }), []);
+    assert.strictEqual(history.projectVersion(path.join(d, 'none')), null);
+    writeFiles(d, { 'lib.py': 'x = 1\n' });
+    const r = scoreProject(d, { ...QUIET });
+    assert.strictEqual(r.extras.cycle.checks.find((c) => c.id === 'cInvisible').status, 'na');
+    assert.strictEqual(r.extras.cycle.checks.find((c) => c.id === 'cReadme').status, 'na');
+  } finally { rm(d); }
+});
+
+test('report file without a summary and with extras findings; lost points in Markdown', () => {
+  const rep = scoreProject(path.join(FIXTURES, 'version-mismatch'), { ...QUIET });
+  const md = exporter.toMarkdown(rep, 'ru');
+  assert.match(md, /## За что снято/);
+  assert.match(md, /## Память проекта \(Без баллов\)/);
+  delete rep.summary;
+  assert.match(exporter.toMarkdown(rep, 'en'), /## Sections/);
+  assert.match(exporter.toHtml(rep, 'en'), /<table>/);
+  assert.strictEqual(exporter.num(1.5, 'ru'), '1,5');
+  assert.strictEqual(exporter.num(1.5, 'en'), '1.5');
 });

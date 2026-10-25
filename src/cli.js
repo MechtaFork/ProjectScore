@@ -22,6 +22,7 @@ const EXTRA_NAMES = {
   health: { ru: 'Здоровье репозитория', en: 'Repository health' },
   memory: { ru: 'Память проекта', en: 'Project memory' },
   cycle: { ru: 'Требования скилла project-cycle', en: 'project-cycle skill requirements' },
+  models: { ru: 'Модели', en: 'Models' },
 };
 const LEVEL_NAMES = { ru: { A: 'А', B: 'Б', V: 'В' }, en: { A: 'A', B: 'B', V: 'C' } };
 

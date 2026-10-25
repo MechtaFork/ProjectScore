@@ -261,3 +261,14 @@ test('JS run: page tests run only in the full run when safe; mutate.js result is
     assert.deepStrictEqual({ c: r.mutants.caught, t: r.mutants.total }, { c: 5, t: 6 });
   } finally { rm(d); }
 });
+
+test('JS parsers: package without scripts and name, Mocha without failing, istanbul without branch maps or counts', () => {
+  const pk = jr.packages(['package.json'], () => '{}');
+  assert.deepStrictEqual(pk.map((p) => [p.dir, p.name, Object.keys(p.scripts).length, p.deps.length]), [['', 'package.json', 0, 0]]);
+  assert.deepStrictEqual(jr.parseOutput('  3 passing (2s)').summary, { total: 3, passed: 3, failed: 0, skipped: 0, time: 0 });
+  const root = path.resolve('/p');
+  const [f] = jr.parseIstanbul({ x: { statementMap: { 0: { start: { line: 2 } } }, branchMap: { 0: {} } } }, root, () => '');
+  assert.strictEqual(f, undefined, 'no path - outside the project');
+  const [g] = jr.parseIstanbul({ [path.join(root, 'src', 'a.js')]: { statementMap: { 0: { start: { line: 2 } } }, branchMap: { 0: {} } } }, root, () => '');
+  assert.deepStrictEqual([g.lines.total, g.lines.covered, g.branches.total], [1, 0, 0]);
+});

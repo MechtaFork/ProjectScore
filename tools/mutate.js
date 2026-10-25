@@ -158,6 +158,20 @@ const MUTANTS = [
   { name: 'speed: crash on broken settings only a B', file: 'src/core/analyzers/speed.js', from: "findings.push(finding('A', 'speed.broken',", to: "findings.push(finding('B', 'speed.broken',", test: T('speed') },
   { name: 'speed: long frames not reported', file: 'src/core/analyzers/speed.js', from: "if (r.longFrames && r.longFrames.length) start.push(", to: 'if (false) start.push(', test: T('speed') },
   { name: 'speed: heavy build not noticed', file: 'src/core/analyzers/speed.js', from: 'else if (dist.mb > DIST_MB) {', to: 'else if (false) {', test: T('speed') },
+  // Итог, история, отчёт, рейтинг, ввод, телефон, модели (этап 9)
+  { name: 'summary: a rule repeated in weaknesses', file: 'src/core/summary.js', from: "    if (f.level === 'V' || seen.has(f.rule)) continue;", to: "    if (f.level === 'V') continue;", test: T('final') },
+  { name: 'history: a broken line breaks the history', file: 'src/core/history.js', from: '    try { out.push(JSON.parse(line)); } catch { /* битая строка */ }', to: '    out.push(JSON.parse(line));', test: T('final') },
+  { name: 'export: HTML not escaped', file: 'src/core/export.js', from: "function esc(s) { return String(s).replace(/[&<>\"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;' }[c])); }", to: 'function esc(s) { return String(s); }', test: T('final') },
+  { name: 'import: file:// links allowed', file: 'src/core/importer.js', from: "if (!URL_RE.test(u) || /^-/.test(u)) {", to: 'if (/^-/.test(u)) {', test: T('final') },
+  { name: 'import: links inside an archive allowed', file: 'src/core/importer.js', from: '      if (e.isSymbolicLink()) return false;\n', to: '', test: T('final') },
+  { name: 'server: imported code runs without a confirm', file: 'src/server/server.js', from: "if (untrusted.has(dir.toLowerCase()) && body.confirm !== true)", to: 'if (false)', test: T('final') },
+  { name: 'server: phone access without a key', file: 'src/server/server.js', from: "if (fromLan && url.pathname.startsWith('/api/') && keyOf(req, url) !== state.lan.key)", to: 'if (false)', test: T('final') },
+  { name: 'rating: cancel ignored', file: 'src/core/rating.js', from: '    if (opts.signal && opts.signal.aborted) break;\n    const p = projects[i];', to: '    const p = projects[i];', test: T('final') },
+  { name: 'cycle: CI threshold always ok', file: 'src/core/analyzers/cycle.js', from: "yes('cCiThreshold', ci.some(", to: "yes('cCiThreshold', true || ci.some(", test: T('final') },
+  { name: 'models: weak counted as acceptable', file: 'src/core/analyzers/models.js', from: "return { verdict: value >= good ? 'good' : value >= ok ? 'ok' : 'weak', good, ok };", to: "return { verdict: value >= good ? 'good' : 'ok', good, ok };", test: T('models') },
+  { name: 'models: claimed metric counts as measured', file: 'src/core/analyzers/models.js', from: '    let held = !!(v && heldOut);', to: '    let held = !!v;', test: T('models') },
+  { name: 'models: LFS rule ignored', file: 'src/core/analyzers/models.js', from: '&& bytes > HEAVY && !lfs.some(', to: '&& bytes > HEAVY && ![].some(', test: T('models') },
+  { name: 'models: strong weaker than medium accepted', file: 'src/core/analyzers/models.js', from: "const verdictV = !grows ? 'weak' :", to: 'const verdictV =', test: T('models') },
   // Проекты и настройки
   { name: 'projects: foreign clones listed', file: 'src/core/projects.js', from: "if (owner !== 'foreign') {", to: 'if (true) {', test: T('projects-settings') },
   { name: 'projects: skip list ignored', file: 'src/core/projects.js', from: 'if (skip.has(r.toLowerCase())) continue;', to: '', test: T('projects-settings') },
@@ -165,7 +179,7 @@ const MUTANTS = [
   { name: 'settings: any host accepted', file: 'src/core/settings.js', from: "host: (v) => v === '127.0.0.1' || v === 'localhost',", to: "host: (v) => typeof v === 'string',", test: T('projects-settings') },
   { name: 'settings: broken file throws', file: 'src/core/settings.js', from: "try { json = JSON.parse(raw); } catch { return { settings: out, file, problem: 'broken-json' }; }", to: 'json = JSON.parse(raw);', test: T('projects-settings') },
   // Сервер
-  { name: 'server: Host not checked', file: 'src/server/server.js', from: "if (!hosts.has(String(req.headers.host || '').toLowerCase())) return send(res, 403, { error: 'bad host' });", to: '', test: T('server-cli') },
+  { name: 'server: Host not checked', file: 'src/server/server.js', from: "if (!hosts.has(host)) return send(res, 403, { error: 'bad host' });", to: '', test: T('server-cli') },
   { name: 'server: Origin not checked', file: 'src/server/server.js', from: "if (origin && !hosts.has(origin.replace(/^https?:\\/\\//i, '').toLowerCase())) { send(res, 403", to: "if (false) { send(res, 403", test: T('server-cli') },
   { name: 'server: path outside web served', file: 'src/server/server.js', from: "if (!file.startsWith(WEB + path.sep)) return send(res, 403, { error: 'forbidden' });", to: '', test: T('server-cli') },
   // Страница

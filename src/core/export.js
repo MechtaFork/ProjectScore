@@ -12,7 +12,7 @@ const T = {
   ru: { title: 'Отчёт ProjectScore', overall: 'Общий балл', checked: 'проверено {w} из {t} весов', notChecked: 'не проверено', sections: 'Разделы', strengths: 'Сильные стороны', weaknesses: 'Слабые стороны', findings: 'Находки', none: 'Замечаний нет', lost: 'За что снято', date: 'Дата', weight: 'вес', extras: 'Без баллов' },
   en: { title: 'ProjectScore report', overall: 'Overall', checked: '{w} of {t} weight checked', notChecked: 'not checked', sections: 'Sections', strengths: 'Strengths', weaknesses: 'Weaknesses', findings: 'Findings', none: 'No findings', lost: 'Points lost', date: 'Date', weight: 'weight', extras: 'No score' },
 };
-const EXTRA = { health: { ru: 'Здоровье репозитория', en: 'Repository health' }, memory: { ru: 'Память проекта', en: 'Project memory' }, cycle: { ru: 'Требования скилла project-cycle', en: 'project-cycle skill requirements' } };
+const EXTRA = { health: { ru: 'Здоровье репозитория', en: 'Repository health' }, memory: { ru: 'Память проекта', en: 'Project memory' }, cycle: { ru: 'Требования скилла project-cycle', en: 'project-cycle skill requirements' }, models: { ru: 'Модели', en: 'Models' } };
 
 function fill(s, p) { return s.replace(/\{(\w+)\}/g, (m, k) => (p[k] === undefined ? m : p[k])); }
 function num(n, lang) { return lang === 'ru' ? String(n).replace('.', ',') : String(n); }
