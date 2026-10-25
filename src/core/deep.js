@@ -11,8 +11,8 @@ const { makeContext } = require('./context');
 function runners() {
   return {
     python: require('./tests/python'),
-    js: require('./tests/js'),
-    csharp: require('./tests/csharp'),
+    js: require('./tests/js-run'),
+    csharp: require('./tests/csharp-run'),
   };
 }
 

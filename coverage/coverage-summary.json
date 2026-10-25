@@ -1,28 +1,28 @@
 {
  "total": {
   "lines": {
-   "total": 3498,
-   "covered": 3478,
+   "total": 3904,
+   "covered": 3885,
    "skipped": 0,
-   "pct": 99.42
+   "pct": 99.51
   },
   "statements": {
-   "total": 3498,
-   "covered": 3478,
+   "total": 3904,
+   "covered": 3885,
    "skipped": 0,
-   "pct": 99.42
+   "pct": 99.51
   },
   "functions": {
-   "total": 212,
-   "covered": 204,
+   "total": 234,
+   "covered": 226,
    "skipped": 0,
-   "pct": 96.22
+   "pct": 96.58
   },
   "branches": {
-   "total": 1770,
-   "covered": 1591,
+   "total": 2081,
+   "covered": 1869,
    "skipped": 0,
-   "pct": 89.88
+   "pct": 89.81
   },
   "branchesTrue": {
    "total": 0,
@@ -104,9 +104,9 @@
   },
   "branches": {
    "total": 10,
-   "covered": 8,
+   "covered": 9,
    "skipped": 0,
-   "pct": 80
+   "pct": 90
   }
  },
  "src/core/files.js": {
@@ -181,10 +181,10 @@
    "pct": 100
   },
   "branches": {
-   "total": 24,
-   "covered": 19,
+   "total": 30,
+   "covered": 30,
    "skipped": 0,
-   "pct": 79.16
+   "pct": 100
   }
  },
  "src/core/private.js": {
@@ -233,10 +233,10 @@
    "pct": 100
   },
   "branches": {
-   "total": 100,
-   "covered": 96,
+   "total": 102,
+   "covered": 98,
    "skipped": 0,
-   "pct": 96
+   "pct": 96.07
   }
  },
  "src/core/repo.js": {
@@ -476,9 +476,9 @@
  "src/core/analyzers/health.js": {
   "lines": {
    "total": 292,
-   "covered": 291,
+   "covered": 292,
    "skipped": 0,
-   "pct": 99.65
+   "pct": 100
   },
   "functions": {
    "total": 14,
@@ -488,15 +488,15 @@
   },
   "statements": {
    "total": 292,
-   "covered": 291,
+   "covered": 292,
    "skipped": 0,
-   "pct": 99.65
+   "pct": 100
   },
   "branches": {
-   "total": 131,
-   "covered": 103,
+   "total": 141,
+   "covered": 122,
    "skipped": 0,
-   "pct": 78.62
+   "pct": 86.52
   }
  },
  "src/core/analyzers/security.js": {
@@ -527,8 +527,8 @@
  },
  "src/core/analyzers/tests.js": {
   "lines": {
-   "total": 270,
-   "covered": 270,
+   "total": 284,
+   "covered": 284,
    "skipped": 0,
    "pct": 100
   },
@@ -539,16 +539,16 @@
    "pct": 100
   },
   "statements": {
-   "total": 270,
-   "covered": 270,
+   "total": 284,
+   "covered": 284,
    "skipped": 0,
    "pct": 100
   },
   "branches": {
-   "total": 120,
-   "covered": 111,
+   "total": 146,
+   "covered": 136,
    "skipped": 0,
-   "pct": 92.5
+   "pct": 93.15
   }
  },
  "src/core/tests/common.js": {
@@ -571,10 +571,36 @@
    "pct": 98.88
   },
   "branches": {
-   "total": 81,
-   "covered": 66,
+   "total": 82,
+   "covered": 67,
    "skipped": 0,
-   "pct": 81.48
+   "pct": 81.7
+  }
+ },
+ "src/core/tests/csharp-run.js": {
+  "lines": {
+   "total": 133,
+   "covered": 133,
+   "skipped": 0,
+   "pct": 100
+  },
+  "functions": {
+   "total": 7,
+   "covered": 7,
+   "skipped": 0,
+   "pct": 100
+  },
+  "statements": {
+   "total": 133,
+   "covered": 133,
+   "skipped": 0,
+   "pct": 100
+  },
+  "branches": {
+   "total": 87,
+   "covered": 76,
+   "skipped": 0,
+   "pct": 87.35
   }
  },
  "src/core/tests/csharp.js": {
@@ -601,6 +627,32 @@
    "covered": 34,
    "skipped": 0,
    "pct": 97.14
+  }
+ },
+ "src/core/tests/js-run.js": {
+  "lines": {
+   "total": 259,
+   "covered": 259,
+   "skipped": 0,
+   "pct": 100
+  },
+  "functions": {
+   "total": 15,
+   "covered": 15,
+   "skipped": 0,
+   "pct": 100
+  },
+  "statements": {
+   "total": 259,
+   "covered": 259,
+   "skipped": 0,
+   "pct": 100
+  },
+  "branches": {
+   "total": 179,
+   "covered": 143,
+   "skipped": 0,
+   "pct": 79.88
   }
  },
  "src/core/tests/js.js": {

@@ -96,6 +96,16 @@ const MUTANTS = [
   { name: 'js: skipped tests not noticed', file: 'src/core/tests/js.js', from: "if (m[3] === '.skip' || m[3] === '.todo')", to: "if (m[3] === '.todo')", test: T('static-tests') },
   { name: 'csharp: braces in strings counted', file: 'src/core/tests/csharp.js', from: ".replace(/@?\"(?:[^\"\\\\]|\\\\.|\"\")*\"/g, '\"\"')", to: '', test: T('static-tests') },
   { name: 'server: source outside the project served', file: 'src/server/server.js', from: '|| !file.startsWith(root + path.sep)', to: '', test: T('server-cli') },
+  // Тесты JS и C# (этап 4)
+  { name: 'js: parent test context leaks into the project run', file: 'src/core/tests/js-run.js', from: '  delete env.NODE_TEST_CONTEXT;\n', to: '', test: T('js-cs-run') },
+  { name: 'js: run without node_modules', file: 'src/core/tests/js-run.js', from: 'if ((p.plan.unit || p.plan.web) && p.deps.length && ', to: 'if (false && ', test: T('js-cs-run') },
+  { name: 'js: Electron tests not marked as never run', file: 'src/core/tests/js-run.js', from: "if (p.plan.app) result.electron = 'never';", to: '', test: T('js-cs-run') },
+  { name: 'js: Playwright run without a pointer lock stub', file: 'src/core/tests/js-run.js', from: 'const safe = stubsPointerLock(files, read, p.dir) && headlessConfig(files, read, p.dir);', to: 'const safe = true;', test: T('js-cs-run') },
+  { name: 'js: partial line that never ran', file: 'src/core/tests/js-run.js', from: 'if (counts.some((c) => c === 0) && (lineHits.get(line) || 0) > 0) partial.add(line);', to: 'if (counts.some((c) => c === 0)) partial.add(line);', test: T('js-cs-run') },
+  { name: 'js: missing modules not read', file: 'src/core/tests/js-run.js', from: "if (!/^node:/.test(name)) out.add(name);", to: '', test: T('js-cs-run') },
+  { name: 'csharp: a branch line of a nested class counted twice', file: 'src/core/tests/csharp-run.js', from: 'if (cc && !f.seenBranch.has(num)) {', to: 'if (cc) {', test: T('js-cs-run') },
+  { name: 'csharp: test files counted as coverage targets', file: 'src/core/tests/csharp-run.js', from: "|| /tests?\\//i.test(rel)) continue;", to: ') continue;', test: T('js-cs-run') },
+  { name: 'tests: blocked Playwright not said', file: 'src/core/analyzers/tests.js', from: "if (jsRun.playwright === 'blocked')", to: 'if (false)', test: T('js-cs-run') },
   // Проекты и настройки
   { name: 'projects: foreign clones listed', file: 'src/core/projects.js', from: "if (owner !== 'foreign') {", to: 'if (true) {', test: T('projects-settings') },
   { name: 'projects: skip list ignored', file: 'src/core/projects.js', from: 'if (skip.has(r.toLowerCase())) continue;', to: '', test: T('projects-settings') },

@@ -92,6 +92,8 @@ register({
     slow: { ru: 'Нет медленных тестов', en: 'No slow tests' },
     flaky: { ru: 'Нет мигающих тестов', en: 'No flaky tests' },
     probe: { ru: 'Тесты замечают поломку функций', en: 'Tests notice broken functions' },
+    webTests: { ru: 'Тесты страниц (Playwright)', en: 'Page tests (Playwright)' },
+    appTests: { ru: 'Тесты окон Electron', en: 'Electron window tests' },
   },
   notes: {
     'env-missing': { ru: 'окружению не хватает пакетов', en: 'the environment misses packages' },
@@ -103,6 +105,8 @@ register({
     'mutants-unparsed': { ru: 'скрипт мутантов отработал, но итог не прочитан', en: 'the mutant script ran but its total was not read' },
     'not-run-langs': { ru: 'не запускались: {langs}', en: 'not run: {langs}' },
     'mutants-found': { ru: 'есть {script}', en: '{script} exists' },
+    'press-full': { ru: 'по галочке «полный прогон»', en: 'tick "full run"' },
+    'electron-never': { ru: 'не запускаются: окна Electron зажимали курсор', en: 'never run: Electron windows grabbed the mouse' },
     'pw-blocked': { ru: 'Playwright не запускался: тест может захватить мышь', en: 'Playwright was not run: a test could grab the mouse' },
   },
 });
@@ -168,7 +172,7 @@ function analyze(root, opts = {}) {
     for (const r of runs) {
       if (r.missing && r.missing.length) {
         // Тесты упали из-за окружения (нет пакета), а не из-за кода: красными их не считаем.
-        findings.push(finding('B', 'tests.env', { params: { lang: LANG[r.lang], list: list(r.missing, 5), env: r.python || '?' } }));
+        findings.push(finding('B', 'tests.env', { params: { lang: LANG[r.lang], list: list(r.missing, 5), env: r.python || (r.lang === 'js' ? 'Node' : '?') } }));
         continue;
       }
       if (!r.ran) {
@@ -214,6 +218,16 @@ function analyze(root, opts = {}) {
     if (slow.length) findings.push(finding('V', 'tests.slow', { params: { count: slow.length, list: list(slow.map((t) => `${t.name} (${t.time} s)`), 3) } }));
     checks.push(check('slow', !anyRan ? 'skip' : slow.length ? 'fail' : 'ok'));
   }
+
+  // Тесты страниц (Playwright) и окон Electron: что запускали и почему нет.
+  const jsRun = runs.find((r) => r.lang === 'js');
+  if (jsRun && (jsRun.packages || []).some((p) => p.web)) {
+    if (jsRun.playwright === 'blocked') checks.push(check('webTests', 'skip', 'pw-blocked'));
+    else if ((jsRun.packages || []).some((p) => p.ran.includes(String(p.web)))) checks.push(check('webTests', 'ok'));
+    else checks.push(check('webTests', 'skip', 'press-full'));
+  }
+  if (jsRun && jsRun.electron === 'never') checks.push(check('appTests', 'skip', 'electron-never'));
+  if (jsRun && jsRun.flakyCount) findings.push(finding('B', 'tests.flaky', { params: { count: jsRun.flakyCount, list: 'Playwright' } }));
 
   // Мигание и проба - только если их запускали.
   const flakyRuns = runs.filter((r) => Array.isArray(r.flaky));
@@ -263,7 +277,7 @@ function slimRun(r) {
     lang: r.lang, runner: r.runner, ran: !!r.ran, summary: r.summary || null, coverage: r.coverage || null,
     files: (r.files || []).map((f) => ({ file: f.file, lines: f.lines, branches: f.branches, missing: f.missing, partial: f.partial, covered: f.covered || [], ui: f.ui, core: f.core })),
     slow: r.slow || [], flaky: r.flaky || null, probe: r.probe || null, mutants: r.mutants || null, notes: r.notes || [],
-    output: r.output || null, playwright: r.playwright || null,
+    output: r.output || null, playwright: r.playwright || null, packages: r.packages || null, electron: r.electron || null, coverlet: r.coverlet,
   };
 }
 
