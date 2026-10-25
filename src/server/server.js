@@ -15,6 +15,7 @@ const { listProjects } = require('../core/projects');
 const { deepScore } = require('../core/deep');
 const { readText } = require('../core/files');
 const { createQueue } = require('./jobs');
+const { dataDir } = require('../core/settings');
 const pkg = require('../../package.json');
 
 const WEB = path.resolve(__dirname, '..', '..', 'web');
@@ -101,7 +102,7 @@ function handler(settings, getPort, queue = createQueue()) {
         const dir = path.resolve(body.path.trim());
         if (!isDir(dir)) return send(res, 404, { error: 'not a folder', path: body.path });
         const p = body.parts && typeof body.parts === 'object' ? body.parts : {};
-        const parts = { tests: true, flaky: !!p.flaky, probe: !!p.probe, mutants: !!p.mutants, full: !!p.full };
+        const parts = { tests: p.tests !== false, flaky: !!p.flaky, probe: !!p.probe, mutants: !!p.mutants, full: !!p.full, look: !!p.look };
         const job = queue.add('deep', path.basename(dir), ({ signal, progress }) => deepScore(dir, Object.assign({}, settings, { parts, signal, onProgress: progress })));
         return send(res, 202, { id: job.id });
       }
@@ -116,6 +117,15 @@ function handler(settings, getPort, queue = createQueue()) {
         }
         if (req.method !== 'GET') return send(res, 405, { error: 'GET only' });
         return send(res, 200, queue.view(job));
+      }
+      // Снимок вида из папки снимков ProjectScore (не из проекта и не откуда угодно).
+      if (req.method === 'GET' && url.pathname === '/api/shot') {
+        const shots = path.resolve(settings.shotsRoot || path.join(dataDir(), 'shots'));
+        const file = path.resolve(String(url.searchParams.get('file') || ''));
+        if (!file.startsWith(shots + path.sep) || path.extname(file).toLowerCase() !== '.png') return send(res, 403, { error: 'not a shot' });
+        let data;
+        try { data = fs.readFileSync(file); } catch { return send(res, 404, { error: 'no such shot' }); }
+        return send(res, 200, data, 'image/png');
       }
       if (req.method === 'GET' && url.pathname === '/api/jobs') return send(res, 200, queue.list());
       // Текст файла проекта для карты покрытия: только внутри папки проекта, до 1 МБ.

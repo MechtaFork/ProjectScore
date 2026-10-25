@@ -32,7 +32,7 @@ function parseArgs(argv) {
     else if (a === '--open') out.open = true;
     else if (a === '--quick') out.quick = true;
     else if (a === '--deep') out.deep = true;
-    else if (a === '--flaky' || a === '--probe' || a === '--mutants' || a === '--full') { out.deep = true; out[a.slice(2)] = true; }
+    else if (a === '--flaky' || a === '--probe' || a === '--mutants' || a === '--full' || a === '--look') { out.deep = true; out[a.slice(2)] = true; }
     else if (a === '--lang') out.lang = argv[++i] === 'en' ? 'en' : 'ru';
     else if (a === '--port') out.port = Number(argv[++i]);
     else if (a === '--help' || a === '-h') out.help = true;
@@ -116,7 +116,7 @@ async function main(argv, io = { out: (s) => process.stdout.write(s), err: (s) =
     report = args.deep
       ? await require('./core/deep').deepScore(dir, Object.assign({}, settings, {
         quick: !!args.quick,
-        parts: { tests: true, flaky: !!args.flaky, probe: !!args.probe, mutants: !!args.mutants, full: !!args.full },
+        parts: { tests: !args.lookOnly, flaky: !!args.flaky, probe: !!args.probe, mutants: !!args.mutants, full: !!args.full, look: !!args.look },
         onProgress: (step) => io.err(`... ${step}
 `),
       }))

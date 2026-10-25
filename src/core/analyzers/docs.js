@@ -14,6 +14,7 @@ const { section } = require('../sections');
 const { versionSources } = require('../versions');
 const { ctxOf } = require('../context');
 const mods = require('./mods');
+const texts = require('./texts');
 
 const BADGE_RE = /\[!\[([^\]]*)\]\(([^)\s]*)[^)]*\)\]\(([^)\s]*)[^)]*\)/g;
 const LONG_DASH = '\u2014';
@@ -254,6 +255,9 @@ function analyze(root, opts = {}) {
   checks.push(check('donate', don.length ? 'fail' : 'ok'));
 
   // Моды: оформление Мастерской (этап 5).
+  // Тексты интерфейса: опечатки, перевод, склонения, числа (этап 7).
+  const tx = texts.analyze(ctx);
+  if (tx) { findings.push(...tx.findings); checks.push(...tx.checks); }
   const md = mods.analyze(ctx);
   if (md) { findings.push(...md.findings); checks.push(...md.checks); }
 

@@ -37,6 +37,10 @@ test.beforeAll(async () => {
     tileFiles[`src/module_with_a_long_name_${i}.js`] = `function f${i}(x) {\n${ifs}\n${'  x += 1;\n'.repeat(10 + i * 25)}  return x;\n}\nmodule.exports = { f${i} };\n`;
   }
   writeFiles(path.join(root, 'Elsewhere', 'Tiles'), tileFiles);
+  // Маленькая страница - для снимков вида.
+  writeFiles(path.join(root, 'Elsewhere', 'WebPage'), {
+    'index.html': '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Demo</title><style>body{background:#fff;color:#111;font:16px sans-serif} .pale{color:#bbb}</style></head><body><h1>Demo page</h1><p class="pale">Pale text</p><button>Go</button></body></html>',
+  });
   writeFiles(root, { 'catalog.json': JSON.stringify([{ name: 'GoodApp', title_ru: 'Хороший образец', local: 'Projects\\Apps\\GoodApp' }]) });
   server = await start({ port: 0, projectsRoot: projects, owners: ['ALEXalesha'], skip: [], catalogFile: path.join(root, 'catalog.json'), installAllFile: null, ...QUIET });
   base = `http://127.0.0.1:${server.address().port}/`;
@@ -373,6 +377,29 @@ test('code tiles: one tile per file, bigger file - bigger tile, colour by comple
       expect(await lookProblems(page)).toEqual([]);
       const cut = await page.$$eval('.tile-name', (els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1 || e.parentElement.scrollHeight > e.parentElement.clientHeight + 1).length);
       expect(cut).toBe(0);
+    }
+  }
+});
+
+test('look: "check the look" makes six headless snapshots, finds the pale text, the gallery is readable', async ({ page }) => {
+  await open(page);
+  await page.locator('#path').fill(path.join(root, 'Elsewhere', 'WebPage'));
+  await page.locator('#path').press('Enter');
+  await expect(page.locator('#run-start')).toBeEnabled();
+  await page.evaluate(() => { window.ProjectScoreApp.state.pollMs = 100; });
+  await expect(page.locator('input[data-opt="look"]')).toBeChecked();
+  await page.locator('#run-start').click();
+  await expect(page.locator('[data-details="look"] .shot img')).toHaveCount(6, { timeout: 90000 });
+  await expect(page.locator('[data-details="look"] .finding', { hasText: 'контраст ниже WCAG AA' })).toHaveCount(1);
+  const loaded = await page.$$eval('[data-details="look"] .shot img', (imgs) => Promise.all(imgs.map((i) => (i.complete ? i.naturalWidth : new Promise((ok) => { i.onload = () => ok(i.naturalWidth); i.onerror = () => ok(0); })))));
+  expect(loaded.every((w) => w > 300)).toBe(true);
+  for (const theme of ['night', 'light']) {
+    for (const size of [{ width: 360, height: 740 }, { width: 1280, height: 800 }]) {
+      await page.setViewportSize(size);
+      await page.evaluate((th) => window.ProjectScoreApp.setTheme(th), theme);
+      await page.locator('[data-details="look"] .shots').scrollIntoViewIfNeeded();
+      await page.screenshot({ path: path.join(SHOTS, `shots-${theme}-${size.width}.png`), fullPage: true });
+      expect(await lookProblems(page)).toEqual([]);
     }
   }
 });

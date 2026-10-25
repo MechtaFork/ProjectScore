@@ -60,8 +60,8 @@ const MESSAGES = {
     en: { title: 'CHANGELOG has no section for {version}', why: 'CHANGELOG has a section for every version.', fix: 'Add a "{version}" section with what changed for the user.' },
   },
   'rules.dash': {
-    ru: { title: 'Длинные тире: {count}', why: 'Наше правило: дефис вместо длинного тире.', fix: 'Заменить «—» на « - » (строки: {lines}).' },
-    en: { title: 'Long dashes: {count}', why: 'Our rule: a hyphen instead of a long dash.', fix: 'Replace "—" with " - " (lines: {lines}).' },
+    ru: { title: 'Длинные тире: {count}', why: 'Наше правило: дефис вместо длинного тире.', fix: 'Заменить «—» на « - » (строки: {lines}).' }, // projectscore: ignore
+    en: { title: 'Long dashes: {count}', why: 'Our rule: a hyphen instead of a long dash.', fix: 'Replace "—" with " - " (lines: {lines}).' }, // projectscore: ignore
   },
   'rules.donate': {
     ru: { title: 'Упоминание Ko-fi', why: 'Ko-fi отменён 18.10: нигде не упоминать.', fix: 'Убрать значок, ссылку или строку.' }, // projectscore: ignore
@@ -122,6 +122,8 @@ function fill(text, params, lang) {
     if (!params || params[k] === undefined || params[k] === null) return m;
     const v = params[k];
     if (typeof v === 'object' && v.ru !== undefined) return String(v[lang] !== undefined ? v[lang] : v.ru);
+    // Дробное число в русском тексте - с запятой: 87,3 %.
+    if (typeof v === 'number' && lang === 'ru') return String(v).replace('.', ',');
     return String(v);
   });
 }
