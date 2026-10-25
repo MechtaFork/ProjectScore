@@ -67,3 +67,33 @@ test('health: git commands that fail give "not checked", never a crash or a fals
     assert.strictEqual(odd.health.findings.find((f) => f.rule === 'health.worktrees').params.list, 'gone');
   } finally { rm(d); }
 });
+
+test('parsers: sparse coverage.py json, packages with broken json, TAP and Jest variants, istanbul without maps', () => {
+  const py = require('../../src/core/tests/python');
+  const files = py.parseCoverageJson({ files: {
+    'pkg/a.py': { summary: { num_statements: 3 } },
+    'pkg/b.py': { summary: { num_statements: 2, covered_lines: 2, num_branches: 2, covered_branches: 1 }, missing_lines: [], missing_branches: [[4, 5]], executed_lines: [1, 4] },
+    'tests/test_x.py': { summary: { num_statements: 5 } },
+    'conftest.py': { summary: { num_statements: 1 } },
+    'pkg/empty.py': { summary: {} },
+  } }, () => null);
+  assert.deepStrictEqual(files.map((f) => f.file), ['pkg/a.py', 'pkg/b.py']);
+  assert.deepStrictEqual(files[0].lines, { covered: 0, total: 3 });
+  assert.deepStrictEqual(files[1].partial, [4]);
+  assert.deepStrictEqual(py.parseCoverageJson(null, () => null), []);
+  const jr = require('../../src/core/tests/js-run');
+  const read = (f) => ({ 'package.json': '{broken', 'a/package.json': '{"name":"a"}', 'node_modules/x/package.json': '{}', 'a/b/c/package.json': '{}' }[f]);
+  assert.deepStrictEqual(jr.packages(['package.json', 'a/package.json', 'node_modules/x/package.json', 'a/b/c/package.json'], read).map((p) => [p.dir, p.deps.length]), [['a', 0]]);
+  assert.deepStrictEqual(jr.parseOutput('# tests 4\n# pass 3\n# fail 0\n# skipped 0\n# todo 1\n').summary, { total: 4, passed: 3, failed: 0, skipped: 1, time: 0 });
+  assert.deepStrictEqual(jr.parseOutput('Tests:       2 skipped, 1 todo, 5 passed, 8 total').summary, { total: 8, passed: 5, failed: 0, skipped: 3, time: 0 });
+  assert.deepStrictEqual(jr.parseOutput('  2 failed\n').summary, { total: 2, passed: 0, failed: 2, skipped: 0, time: 0 });
+  const root = path.resolve('/p');
+  const ist = jr.parseIstanbul({
+    a: { path: path.join(root, 'src', 'x.js'), statementMap: { 0: { start: { line: 1 } } }, s: { 0: 1 }, branchMap: { 0: { locations: [{ start: { line: 1 } }] } }, b: {} },
+    b: { path: path.join(root, 'src', 'empty.js'), statementMap: {}, s: {} },
+    c: { path: path.join(root, 'tests', 't.js'), statementMap: { 0: { start: { line: 1 } } }, s: { 0: 1 } },
+    d: { path: path.resolve('/elsewhere/z.js'), statementMap: { 0: { start: { line: 1 } } }, s: { 0: 1 } },
+  }, root, () => null);
+  assert.deepStrictEqual(ist.map((f) => [f.file, f.branches.total]), [['src/x.js', 0]]);
+  assert.deepStrictEqual(jr.parseIstanbul(null, root, () => null), []);
+});

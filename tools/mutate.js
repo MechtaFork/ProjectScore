@@ -146,6 +146,18 @@ const MUTANTS = [
   { name: 'texts: dot in English flagged too', file: 'src/core/analyzers/texts.js', from: 'if (CYR.test(st.s) && RU_DOT_RE.test(st.s))', to: 'if (RU_DOT_RE.test(st.s))', test: T('look-texts') },
   { name: 'texts: logic files read as interface', file: 'src/core/analyzers/texts.js', from: '    return common.classify(f, ctx.read(f)).ui;', to: '    return true;', test: T('look-texts') },
   { name: 'messages: dot decimals in Russian', file: 'src/core/messages.js', from: "    if (typeof v === 'number' && lang === 'ru') return String(v).replace('.', ',');\n", to: '', test: T('look-texts') },
+  // Скорость и память (этап 8)
+  { name: 'speed: warm-up points counted as growth', file: 'src/core/speed/proc.js', from: "const p = points.slice(opts.warmup === undefined ? 2 : opts.warmup);", to: 'const p = points;', test: T('speed') },
+  { name: 'speed: noise counted as growth', file: 'src/core/speed/proc.js', from: "&& (p[p.length - 1] - p[0]) > base * (opts.total || 0.15);", to: ';', test: T('speed') },
+  { name: 'speed: app started in the real profile', file: 'src/core/speed/speed-run.js', from: "    if (!envName) return { kind: null, note: 'no-temp-profile' };\n    const main =", to: '    const main =', test: T('speed') },
+  { name: 'speed: printer apps started', file: 'src/core/speed/speed-run.js', from: "    if (devices) return { kind: null, note: 'device-risk' };\n    const envName = profileEnv(files, read);\n    if (!envName) return { kind: null, note: 'no-temp-profile' };\n    const main", to: "    const envName = profileEnv(files, read);\n    if (!envName) return { kind: null, note: 'no-temp-profile' };\n    const main", test: T('speed') },
+  { name: 'speed: system folders taken as the project data folder', file: 'src/core/speed/speed-run.js', from: 'if (m && !SKIP_ENV.has(m[1])) return m[1];', to: 'if (m) return m[1];', test: T('speed') },
+  { name: 'speed: app run from the project folder', file: 'src/core/speed/speed-run.js', from: "const cwd = opts.noCopy ? root : common.copyProject(root, { base, linkNodeModules: true }).dir;", to: 'const cwd = root;', test: T('speed') },
+  { name: 'speed: settings never spoiled', file: 'src/core/speed/speed-run.js', from: "else if (/\\.(json|ini|cfg|conf|xml|txt|dat|settings|toml|yaml|yml)$/i.test(e.name)) { fs.writeFileSync(p, GARBAGE); changed.push(path.relative(profile, p)); }", to: '', test: T('speed') },
+  { name: 'speed: idle CPU limit raised', file: 'src/core/analyzers/speed.js', from: "if (typeof r.idleCpuPct === 'number' && r.idleCpuPct > 5)", to: "if (typeof r.idleCpuPct === 'number' && r.idleCpuPct > 500)", test: T('speed') },
+  { name: 'speed: crash on broken settings only a B', file: 'src/core/analyzers/speed.js', from: "findings.push(finding('A', 'speed.broken',", to: "findings.push(finding('B', 'speed.broken',", test: T('speed') },
+  { name: 'speed: long frames not reported', file: 'src/core/analyzers/speed.js', from: "if (r.longFrames && r.longFrames.length) start.push(", to: 'if (false) start.push(', test: T('speed') },
+  { name: 'speed: heavy build not noticed', file: 'src/core/analyzers/speed.js', from: 'else if (dist.mb > DIST_MB) {', to: 'else if (false) {', test: T('speed') },
   // Проекты и настройки
   { name: 'projects: foreign clones listed', file: 'src/core/projects.js', from: "if (owner !== 'foreign') {", to: 'if (true) {', test: T('projects-settings') },
   { name: 'projects: skip list ignored', file: 'src/core/projects.js', from: 'if (skip.has(r.toLowerCase())) continue;', to: '', test: T('projects-settings') },

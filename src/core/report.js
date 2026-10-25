@@ -15,9 +15,10 @@ const health = require('./analyzers/health');
 const tests = require('./analyzers/tests');
 const code = require('./analyzers/code');
 const look = require('./analyzers/look');
+const speed = require('./analyzers/speed');
 const pkg = require('../../package.json');
 
-const ANALYZERS = { tests: tests.analyze, code: code.analyze, look: look.analyze, docs: docs.analyze, security: security.analyze, build: build.analyze };
+const ANALYZERS = { tests: tests.analyze, code: code.analyze, look: look.analyze, speed: speed.analyze, docs: docs.analyze, security: security.analyze, build: build.analyze };
 
 function scoreProject(dir, opts = {}) {
   const root = path.resolve(dir);

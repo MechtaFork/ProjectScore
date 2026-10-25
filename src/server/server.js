@@ -102,7 +102,7 @@ function handler(settings, getPort, queue = createQueue()) {
         const dir = path.resolve(body.path.trim());
         if (!isDir(dir)) return send(res, 404, { error: 'not a folder', path: body.path });
         const p = body.parts && typeof body.parts === 'object' ? body.parts : {};
-        const parts = { tests: p.tests !== false, flaky: !!p.flaky, probe: !!p.probe, mutants: !!p.mutants, full: !!p.full, look: !!p.look };
+        const parts = { tests: p.tests !== false, flaky: !!p.flaky, probe: !!p.probe, mutants: !!p.mutants, full: !!p.full, look: !!p.look, speed: !!p.speed };
         const job = queue.add('deep', path.basename(dir), ({ signal, progress }) => deepScore(dir, Object.assign({}, settings, { parts, signal, onProgress: progress })));
         return send(res, 202, { id: job.id });
       }
