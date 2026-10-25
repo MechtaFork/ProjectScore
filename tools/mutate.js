@@ -106,6 +106,18 @@ const MUTANTS = [
   { name: 'csharp: a branch line of a nested class counted twice', file: 'src/core/tests/csharp-run.js', from: 'if (cc && !f.seenBranch.has(num)) {', to: 'if (cc) {', test: T('js-cs-run') },
   { name: 'csharp: test files counted as coverage targets', file: 'src/core/tests/csharp-run.js', from: "|| /tests?\\//i.test(rel)) continue;", to: ') continue;', test: T('js-cs-run') },
   { name: 'tests: blocked Playwright not said', file: 'src/core/analyzers/tests.js', from: "if (jsRun.playwright === 'blocked')", to: 'if (false)', test: T('js-cs-run') },
+  // Моды (этап 5)
+  { name: 'mods: GitHub links in Workshop texts allowed', file: 'src/core/analyzers/mods.js', from: "if (GITHUB_RE.test(text)) findings.push(", to: 'if (false) findings.push(', test: T('mods') },
+  { name: 'mods: heavy preview accepted', file: 'src/core/analyzers/mods.js', from: 'else if (size.bytes > PREVIEW_MAX)', to: 'else if (false)', test: T('mods') },
+  { name: 'mods: small preview accepted', file: 'src/core/analyzers/mods.js', from: 'else if (Math.min(size.w, size.h) < 512)', to: 'else if (false)', test: T('mods') },
+  { name: 'mods: wrong icon size accepted', file: 'src/core/analyzers/mods.js', from: 'if (!s || s.w !== 276 || s.h !== 162) {', to: 'if (!s) {', test: T('mods') },
+  { name: 'mods: Russian description not required', file: 'src/core/analyzers/mods.js', from: "!info.ru_description ? 'RU' : null", to: 'null', test: T('mods') },
+  { name: 'mods: JPEG width and height swapped', file: 'src/core/analyzers/mods.js', from: 'return { w: buf.readUInt16BE(i + 7), h: buf.readUInt16BE(i + 5), bytes: buf.length };', to: 'return { w: buf.readUInt16BE(i + 5), h: buf.readUInt16BE(i + 7), bytes: buf.length };', test: T('mods') },
+  { name: 'docs: mod checks not added', file: 'src/core/analyzers/docs.js', from: '  if (md) { findings.push(...md.findings); checks.push(...md.checks); }\n', to: '', test: T('mods') },
+  { name: 'tests: missing game counted as a failed run', file: 'src/core/analyzers/tests.js', from: "      if (!r.ran && (r.notes || []).includes('game-missing')) continue;\n", to: '', test: T('mods') },
+  { name: 'tests: Lua laws not recognised', file: 'src/core/analyzers/tests.js', from: " || lua.some((f) => /_law\\.lua$/.test(f))", to: '', test: T('mods') },
+  { name: 'mods run: ci_all FAIL lines read as OK', file: 'src/core/tests/mods-run.js', from: "status: m[3] === 'OK' ? 'passed' : 'failed' }); continue; }", to: "status: 'passed' }); continue; }", test: T('mods') },
+  { name: 'security: an alphabet counted as a secret', file: 'src/core/analyzers/security.js', from: '  if (/0123456789|abcdefghij|ABCDEFGHIJ/.test(v)) return false;\n', to: '', test: T('security') },
   // Проекты и настройки
   { name: 'projects: foreign clones listed', file: 'src/core/projects.js', from: "if (owner !== 'foreign') {", to: 'if (true) {', test: T('projects-settings') },
   { name: 'projects: skip list ignored', file: 'src/core/projects.js', from: 'if (skip.has(r.toLowerCase())) continue;', to: '', test: T('projects-settings') },

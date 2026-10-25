@@ -74,6 +74,7 @@ test('assigned secret: long random value in key/token/password; placeholders and
   assert.strictEqual(sec.assignedSecret('token = "aaaaaaaaaaaaaaaaaaaaaaaa1"'), false);
   assert.strictEqual(sec.assignedSecret('token = "abcdefghijklmnopqrstuv"'), false, 'no digits');
   assert.strictEqual(sec.assignedSecret(`name = "${v}"`), false, 'not a secret name');
+  assert.strictEqual(sec.assignedSecret('TOKEN_CHARS = "0123456789abcdefghijklmnopqrstuvwxyz_"'), false, 'an alphabet is not a secret');
 });
 
 test('secret in a file: A with file and line; marked line and fixtures are skipped', () => {

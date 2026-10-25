@@ -13,6 +13,7 @@ function runners() {
     python: require('./tests/python'),
     js: require('./tests/js-run'),
     csharp: require('./tests/csharp-run'),
+    mods: require('./tests/mods-run'),
   };
 }
 
