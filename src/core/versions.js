@@ -99,13 +99,19 @@ function isTestPath(f) {
   return /(^|\/)(tests?|__tests__|spec)\//.test(f);
 }
 
+// Вложенные копии чужих проектов: сборник PythonAiGames носит игры в games/<имя>/, у них
+// свои версии - это не версии сборника (находка 25.10).
+const NESTED_RE = /(^|\/)(games|vendor|vendored|third_party|external|node_modules)\//;
+
 function versionSources(root, files) {
   const out = [];
   for (const f of files) {
-    if (FIXTURE_RE.test(f) || VENDOR_RE.test(f) || isTestPath(f)) continue;
+    if (FIXTURE_RE.test(f) || VENDOR_RE.test(f) || NESTED_RE.test(f) || isTestPath(f)) continue;
     const b = path.posix.basename(f);
     const reader = READERS.find((r) => r.test(b));
     if (!reader) continue;
+    // Версия в Python - только в корне или в пакете проекта первого уровня (pkg/version.py).
+    if (reader.read === fromPython && f.replace(/^src\//, '').split('/').length > 2) continue;
     const text = readText(path.join(root, f));
     if (text === null) continue;
     for (const s of reader.read(f, text)) out.push(Object.assign(s, { dir: posixDir(f) }));

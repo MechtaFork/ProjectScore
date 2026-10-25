@@ -255,3 +255,38 @@ for (const size of SIZES) {
     });
   }
 }
+
+// Алексей 25.10: пока считается выбранный проект - загрузка, а не числа прежнего.
+test('loading: old numbers vanish at once, a late answer for the previous project is dropped', async ({ page }) => {
+  await open(page);
+  await scoreProject(page, 'GoodApp');
+  await expect(page.locator('.big')).toBeVisible();
+  // DashApp отвечает медленно, GoodApp - быстро.
+  let releaseSlow;
+  const slow = new Promise((r) => { releaseSlow = r; });
+  await page.route('**/api/score', async (route) => {
+    const body = JSON.parse(route.request().postData() || '{}');
+    if (/DashApp$/.test(body.path)) await slow;
+    await route.continue();
+  });
+  await page.locator('#projects button', { hasText: 'DashApp' }).click();
+  await expect(page.locator('.loading .spinner')).toBeVisible();
+  await expect(page.locator('#result .big, #result .sec, #result .finding')).toHaveCount(0);
+  await expect(page.locator('.loading')).toContainText('DashApp');
+  await page.locator('#projects button', { hasText: 'Хороший образец' }).click();
+  await expect(page.locator('[data-details="docs"]')).toBeVisible();
+  await expect(page.locator('.summary h2')).toHaveText('GoodApp');
+  releaseSlow();
+  await page.waitForTimeout(800);
+  await expect(page.locator('.summary h2')).toHaveText('GoodApp');
+  await expect(page.locator('.loading')).toHaveCount(0);
+});
+
+test('loading: a failed request removes the spinner and shows a clear message', async ({ page }) => {
+  await open(page);
+  await page.route('**/api/score', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"boom"}' }));
+  await page.locator('#projects button', { hasText: 'DashApp' }).click();
+  await expect(page.locator('#error')).toHaveText('Сервер не ответил: boom');
+  await expect(page.locator('.loading')).toHaveCount(0);
+  await expect(page.locator('#result .big')).toHaveCount(0);
+});

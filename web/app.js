@@ -9,7 +9,7 @@
   const THEME_KEY = 'projectscore-theme';
   const LANG_KEY = 'projectscore-lang';
 
-  const state = { lang: 'ru', projects: [], filter: '', report: null, current: null, busy: false, error: null };
+  const state = { lang: 'ru', projects: [], filter: '', report: null, current: null, busy: false, error: null, loading: null, reqId: 0 };
   const $ = (id) => document.getElementById(id);
 
   function store(key, value) { try { localStorage.setItem(key, value); } catch (e) { /* приватный режим */ } }
@@ -121,7 +121,6 @@
   // ---------- Оценка ----------
   function renderForm() {
     $('submit').textContent = state.busy ? t('form.busy') : t('form.submit');
-    $('submit').disabled = state.busy;
     const err = $('error');
     err.hidden = !state.error;
     err.textContent = state.error ? t(state.error.key, state.error.params) : '';
@@ -130,23 +129,46 @@
   async function score(dir) {
     const p = String(dir || '').trim();
     if (!p) { state.error = { key: 'error.empty' }; renderForm(); return; }
+    // Номер запроса: поздний ответ для прежнего проекта не должен лечь под новый (Алексей 25.10).
+    const id = ++state.reqId;
     state.busy = true;
     state.error = null;
     state.current = p;
+    state.report = null;
+    state.loading = p;
     renderForm();
     renderProjects();
+    renderResult();
+    let report = null;
+    let error = null;
     try {
       const r = await fetch('/api/score', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: p }) });
       const data = await r.json();
-      if (r.status === 404) state.error = { key: 'error.notFolder', params: { path: p } };
-      else if (!r.ok) state.error = { key: 'error.server', params: { msg: data.error || r.status } };
-      else state.report = data;
+      if (r.status === 404) error = { key: 'error.notFolder', params: { path: p } };
+      else if (!r.ok) error = { key: 'error.server', params: { msg: data.error || r.status } };
+      else report = data;
     } catch (e) {
-      state.error = { key: 'error.server', params: { msg: e.message } };
+      error = { key: 'error.server', params: { msg: e.message } };
     }
+    if (id !== state.reqId) return;
+    state.report = report;
+    state.error = error;
+    state.loading = null;
     state.busy = false;
     renderForm();
     renderResult();
+  }
+
+  // Загрузка: скелетон разделов и строка «Считаю ...» вместо чисел прежнего проекта.
+  function renderLoading(box) {
+    const w = el('div', 'panel loading');
+    w.setAttribute('role', 'status');
+    w.setAttribute('aria-busy', 'true');
+    const head = el('div', 'load-head');
+    head.append(el('span', 'spinner'), el('span', 'load-text', t('loading.text', { name: state.loading.split(/[\\/]/).pop() })));
+    w.append(head);
+    for (let i = 0; i < 7; i++) w.append(el('div', 'skeleton'));
+    box.append(w);
   }
 
   function barColor(score) {
@@ -171,7 +193,8 @@
     const box = $('result');
     box.textContent = '';
     const r = state.report;
-    if (!r) { renderWelcome(box); return; }
+    if (state.loading) { renderLoading(box); return; }
+    if (!r) { if (!state.error) renderWelcome(box); return; }
     const L = state.lang;
 
     const sum = el('div', 'panel summary');

@@ -159,3 +159,12 @@ button, input { font: inherit; color: inherit; }
   .sec .val.none { grid-column: 1 / -1; text-align: left; }
   .summary { gap: 12px; }
 }
+
+/* Загрузка: крутилка и полосы-скелетон вместо чисел прежнего проекта. */
+.loading .load-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font-size: 15px; overflow-wrap: anywhere; }
+.spinner { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 3px solid var(--bar-track); border-top-color: var(--accent); animation: ps-spin 0.9s linear infinite; }
+.skeleton { height: 14px; margin: 10px 0; border-radius: 7px; background: var(--bar-track); animation: ps-pulse 1.4s ease-in-out infinite; }
+.skeleton:nth-child(odd) { width: 72%; }
+@keyframes ps-spin { to { transform: rotate(360deg); } }
+@keyframes ps-pulse { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .spinner, .skeleton { animation: none; } }

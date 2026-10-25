@@ -41,7 +41,7 @@ const MUTANTS = [
   // Версии и файлы
   { name: 'versions: #ifndef fallback compared', file: 'src/core/versions.js', from: 'if (m && !guard.includes(m[1]))', to: 'if (m)', test: T('docs-fixtures') },
   { name: 'versions: installer never compared', file: 'src/core/versions.js', from: "if (!apps.some((a) => a.version === inst.version)) {", to: 'if (false) {', test: T('build') },
-  { name: 'versions: test projects counted', file: 'src/core/versions.js', from: 'if (FIXTURE_RE.test(f) || VENDOR_RE.test(f) || isTestPath(f)) continue;', to: 'if (FIXTURE_RE.test(f) || VENDOR_RE.test(f)) continue;', test: T('docs-fixtures') },
+  { name: 'versions: test projects counted', file: 'src/core/versions.js', from: ' || isTestPath(f)) continue;', to: ') continue;', test: T('docs-fixtures') },
   { name: 'versions: lock file not compared', file: 'src/core/versions.js', from: "if (pkg.version !== lock.version) problems.push(", to: 'if (false) problems.push(', test: T('docs-fixtures') },
   { name: 'versions: pyproject not compared', file: 'src/core/versions.js', from: 'if (!mods.some((m) => m.version === py.version)) {', to: 'if (false) {', test: T('docs-fixtures') },
   { name: 'files: untracked files counted in a git repo', file: 'src/core/files.js', from: '  if (isGitRepo(dir)) {\n    const out = git(dir', to: '  if (false) {\n    const out = git(dir', test: T('docs-laws') },
@@ -76,6 +76,9 @@ const MUTANTS = [
   { name: 'memory: staleness never noticed', file: 'src/core/analyzers/health.js', from: 'if (lag > 3) {', to: 'if (lag > 100000) {', test: T('health') },
   { name: 'memory: exact file name not preferred', file: 'src/core/analyzers/health.js', from: 'if (base === `${k}project`) score = Math.max(score, 3);', to: 'if (base === `${k}project`) score = Math.max(score, 2);', test: T('health') },
   { name: 'memory: catalog line not looked up', file: 'src/core/analyzers/health.js', from: "else if (cat) checks.push(check('catalog', 'ok'));", to: "else if (true) checks.push(check('catalog', 'ok'));", test: T('health') },
+  // Сборник с копиями игр (находка 25.10)
+  { name: 'versions: nested game copies counted', file: 'src/core/versions.js', from: '|| NESTED_RE.test(f) ', to: '', test: T('docs-laws') },
+  { name: 'versions: deep python version files counted', file: 'src/core/versions.js', from: "    if (reader.read === fromPython && f.replace(/^src\\//, '').split('/').length > 2) continue;\n", to: '', test: T('docs-laws') },
   // Проекты и настройки
   { name: 'projects: foreign clones listed', file: 'src/core/projects.js', from: "if (owner !== 'foreign') {", to: 'if (true) {', test: T('projects-settings') },
   { name: 'projects: skip list ignored', file: 'src/core/projects.js', from: 'if (skip.has(r.toLowerCase())) continue;', to: '', test: T('projects-settings') },
@@ -96,6 +99,10 @@ const MUTANTS = [
   { name: 'page: theme not saved', file: 'web/app.js', from: '    store(THEME_KEY, theme);\n', to: '', app: 'tests/app/page.spec.js', grep: 'five themes' },
   { name: 'page: language not applied to findings', file: 'web/app.js', from: 'const tx = f.text[L];', to: 'const tx = f.text.ru;', app: 'tests/app/page.spec.js', grep: 'English' },
   { name: 'page: unknown theme kept', file: 'web/app.js', from: "const theme = THEMES.includes(id) ? id : 'glass';", to: 'const theme = id;', app: 'tests/app/page.spec.js', grep: 'five themes' },
+  // Загрузка (замечание Алексея 25.10)
+  { name: 'page: old numbers stay while loading', file: 'web/app.js', from: '    state.report = null;\n    state.loading = p;\n', to: '', app: 'tests/app/page.spec.js', grep: 'old numbers vanish' },
+  { name: 'page: late answer for the previous project shown', file: 'web/app.js', from: '    if (id !== state.reqId) return;\n', to: '', app: 'tests/app/page.spec.js', grep: 'old numbers vanish' },
+  { name: 'page: error keeps the spinner', file: 'web/app.js', from: '    state.loading = null;\n    state.busy = false;', to: '    state.loading = report ? null : state.loading;\n    state.busy = false;', app: 'tests/app/page.spec.js', grep: 'failed request' },
 ];
 
 // Тяжёлое - с пониженным приоритетом, дети наследуют.
