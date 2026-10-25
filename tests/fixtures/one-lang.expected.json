@@ -1,0 +1,13 @@
+{
+ "score": 85,
+ "findings": [
+  {
+   "rule": "docs.readme.lang",
+   "file": "README.md",
+   "line": null,
+   "params": {
+    "missing": "RU"
+   }
+  }
+ ]
+}

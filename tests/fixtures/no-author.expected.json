@@ -1,0 +1,15 @@
+{
+ "score": 70,
+ "findings": [
+  {
+   "rule": "docs.author.missing",
+   "file": "README.md",
+   "line": null
+  },
+  {
+   "rule": "docs.author.missing",
+   "file": "README.ru.md",
+   "line": null
+  }
+ ]
+}

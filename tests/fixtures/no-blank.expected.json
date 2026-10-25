@@ -1,0 +1,10 @@
+{
+ "score": 85,
+ "findings": [
+  {
+   "rule": "docs.header.blank",
+   "file": "README.md",
+   "line": 7
+  }
+ ]
+}

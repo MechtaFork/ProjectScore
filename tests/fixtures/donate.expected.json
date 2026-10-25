@@ -1,0 +1,15 @@
+{
+ "score": 70,
+ "findings": [
+  {
+   "rule": "rules.funding",
+   "file": ".github/FUNDING.yml",
+   "line": null
+  },
+  {
+   "rule": "rules.donate",
+   "file": "README.md",
+   "line": 7
+  }
+ ]
+}

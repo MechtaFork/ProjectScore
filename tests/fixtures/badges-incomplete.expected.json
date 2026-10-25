@@ -1,0 +1,15 @@
+{
+ "score": 80,
+ "findings": [
+  {
+   "rule": "docs.badges.builtWith",
+   "file": "README.ru.md",
+   "line": 7
+  },
+  {
+   "rule": "docs.badges.status",
+   "file": "README.md",
+   "line": 7
+  }
+ ]
+}

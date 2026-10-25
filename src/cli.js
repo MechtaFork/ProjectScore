@@ -1,0 +1,101 @@
+'use strict';
+// Консоль:
+//   node bin/projectscore.js <папка> [--json] [--lang en]   оценка одного проекта
+//   node bin/projectscore.js serve [--port N] [--open]       сервер и страница
+// Код выхода: 0 - оценка сделана, 2 - неверный вызов или нет такой папки.
+
+const path = require('path');
+const { scoreProject } = require('./core/report');
+const { load } = require('./core/settings');
+const { CHECKS } = require('./core/messages');
+
+const SECTION_NAMES = {
+  tests: { ru: 'Тесты', en: 'Tests' },
+  code: { ru: 'Код', en: 'Code' },
+  security: { ru: 'Безопасность и личное', en: 'Security and privacy' },
+  look: { ru: 'Вид', en: 'Look' },
+  build: { ru: 'Сборка и выпуск', en: 'Build and release' },
+  docs: { ru: 'Оформление', en: 'Docs' },
+  speed: { ru: 'Скорость и память', en: 'Speed and memory' },
+};
+const LEVEL_NAMES = { ru: { A: 'А', B: 'Б', V: 'В' }, en: { A: 'A', B: 'B', V: 'C' } };
+
+function parseArgs(argv) {
+  const out = { _: [], json: false, open: false, lang: 'ru', port: null };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--json') out.json = true;
+    else if (a === '--open') out.open = true;
+    else if (a === '--lang') out.lang = argv[++i] === 'en' ? 'en' : 'ru';
+    else if (a === '--port') out.port = Number(argv[++i]);
+    else if (a === '--help' || a === '-h') out.help = true;
+    else out._.push(a);
+  }
+  return out;
+}
+
+function text(report, lang) {
+  const t = (o) => o[lang];
+  const out = [];
+  const o = report.overall;
+  out.push(`ProjectScore ${report.version}: ${report.project.path}`);
+  out.push(lang === 'ru'
+    ? `Общий балл: ${o.score === null ? 'не проверено' : o.score} (проверено ${o.checkedWeight} из ${o.totalWeight} весов)`
+    : `Overall: ${o.score === null ? 'not checked' : o.score} (checked ${o.checkedWeight} of ${o.totalWeight} weight)`);
+  for (const s of report.sections) {
+    const score = s.score === null ? (lang === 'ru' ? 'не проверено' : 'not checked') : `${s.score}/100`;
+    const why = s.note ? ` - ${t(s.note)}` : '';
+    out.push(`  ${t(SECTION_NAMES[s.id])} (${s.weight}): ${score}${why}`);
+    for (const c of s.checks) {
+      const mark = { ok: '+', fail: '-', skip: '?', na: '.' }[c.status];
+      out.push(`    ${mark} ${t(CHECKS[c.id])}${c.note ? ` (${t(c.note)})` : ''}`);
+    }
+    for (const f of s.findings) {
+      const where = f.file ? ` ${f.file}${f.line ? `:${f.line}` : ''}` : '';
+      out.push(`    [${LEVEL_NAMES[lang][f.level]}]${where} ${t(f.text).title}`);
+      out.push(`        ${t(f.text).fix}`);
+    }
+  }
+  return out.join('\n');
+}
+
+const USAGE = 'usage: projectscore <folder> [--json] [--lang en] | projectscore serve [--port N] [--open]';
+
+// io: { out(str), err(str) } - для тестов; serve возвращает сервер.
+async function main(argv, io = { out: (s) => process.stdout.write(s), err: (s) => process.stderr.write(s) }, env = process.env) {
+  const args = parseArgs(argv);
+  if (args.help || args._.length === 0) {
+    io.err(`${USAGE}\n`);
+    return { code: args.help ? 0 : 2 };
+  }
+  const { settings, problem } = load({ env });
+  if (args._[0] === 'serve') {
+    const { start } = require('./server/server');
+    const port = Number.isInteger(args.port) && args.port >= 0 ? args.port : settings.port;
+    const server = await start(Object.assign({}, settings, { port, problem }));
+    const url = `http://127.0.0.1:${server.address().port}/`;
+    io.out(`ProjectScore: ${url}\n`);
+    if (problem) io.out(`settings.json: ${problem}, defaults used\n`);
+    if (args.open) openBrowser(url);
+    return { code: 0, server };
+  }
+  const dir = path.resolve(args._[0]);
+  let report;
+  try {
+    report = scoreProject(dir, { installAllFile: settings.installAllFile });
+  } catch (e) {
+    io.err(`${e.message}\n`);
+    return { code: 2 };
+  }
+  io.out(args.json ? `${JSON.stringify(report, null, 1)}\n` : `${text(report, args.lang)}\n`);
+  return { code: 0, report };
+}
+
+/* c8 ignore start - открывает настоящий браузер, в тестах не зовётся */
+function openBrowser(url) {
+  const { spawn } = require('child_process');
+  spawn('cmd', ['/c', 'start', '', url], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+}
+/* c8 ignore stop */
+
+module.exports = { main, parseArgs, text, SECTION_NAMES };

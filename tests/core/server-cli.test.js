@@ -1,0 +1,180 @@
+'use strict';
+// Сервер (настоящий http на 127.0.0.1, порт 0) и консоль.
+
+const test = require('node:test');
+const assert = require('node:assert');
+const http = require('http');
+const path = require('path');
+const fc = require('fast-check');
+const { start } = require('../../src/server/server');
+const { main, parseArgs } = require('../../src/cli');
+const { scoreProject } = require('../../src/core/report');
+const { FIXTURES, tmpDir, rm, writeFiles, treeHash } = require('./helpers');
+
+function request(port, { method = 'GET', url = '/', headers = {}, body = null } = {}) {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, method, path: url, headers: Object.assign({ Host: `127.0.0.1:${port}` }, headers) }, (res) => {
+      const parts = [];
+      res.on('data', (c) => parts.push(c));
+      res.on('end', () => {
+        const text = Buffer.concat(parts).toString('utf8');
+        let json = null;
+        try { json = JSON.parse(text); } catch { /* не JSON */ }
+        resolve({ status: res.statusCode, headers: res.headers, text, json });
+      });
+    });
+    req.on('error', reject);
+    if (body !== null) req.write(body);
+    req.end();
+  });
+}
+
+let server;
+let port;
+const root = tmpDir();
+
+test.before(async () => {
+  writeFiles(root, { 'catalog.json': '[]' });
+  server = await start({ port: 0, projectsRoot: root, owners: ['ALEXalesha'], skip: [], catalogFile: path.join(root, 'catalog.json'), installAllFile: null, problem: 'broken-json' });
+  port = server.address().port;
+});
+test.after(() => { server.close(); rm(root); });
+
+test('server: page, scripts and styles are served', async () => {
+  const page = await request(port);
+  assert.strictEqual(page.status, 200);
+  assert.match(page.headers['content-type'], /text\/html/);
+  assert.match(page.text, /ProjectScore/);
+  for (const f of ['app.js', 'i18n.js', 'app.css', 'themes.css', 'icon.svg']) {
+    const r = await request(port, { url: `/${f}` });
+    assert.strictEqual(r.status, 200, f);
+  }
+  assert.strictEqual((await request(port, { url: '/nope.js' })).status, 404);
+  assert.strictEqual((await request(port, { url: '/..%2fpackage.json' })).status, 403);
+  assert.strictEqual((await request(port, { url: '/api/nope' })).status, 404);
+});
+
+test('server: state and project list', async () => {
+  const st = await request(port, { url: '/api/state' });
+  assert.strictEqual(st.json.version, require('../../package.json').version);
+  assert.strictEqual(st.json.problem, 'broken-json');
+  const pr = await request(port, { url: '/api/projects' });
+  assert.deepStrictEqual(pr.json, []);
+});
+
+test('server: score a fixture, the same as the library gives', async () => {
+  const dir = path.join(FIXTURES, 'dash');
+  const before = treeHash(dir);
+  const r = await request(port, { method: 'POST', url: '/api/score', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: dir }) });
+  assert.strictEqual(r.status, 200);
+  assert.strictEqual(treeHash(dir), before);
+  const lib = scoreProject(dir, { now: new Date(r.json.date) });
+  assert.deepStrictEqual(r.json, JSON.parse(JSON.stringify(lib)));
+  assert.strictEqual(r.json.overall.checkedWeight, 5);
+  assert.strictEqual(r.json.sections.filter((s) => s.score === null).length, 6);
+});
+
+test('server: bad requests are refused', async () => {
+  const json = { 'Content-Type': 'application/json' };
+  assert.strictEqual((await request(port, { url: '/api/state', headers: { Host: 'evil.example' } })).status, 403);
+  assert.strictEqual((await request(port, { url: '/api/score' })).status, 405);
+  assert.strictEqual((await request(port, { method: 'POST', url: '/api/score', headers: { 'Content-Type': 'text/plain' }, body: '{}' })).status, 415);
+  assert.strictEqual((await request(port, { method: 'POST', url: '/api/score', headers: Object.assign({ Origin: 'https://evil.example' }, json), body: '{}' })).status, 403);
+  assert.strictEqual((await request(port, { method: 'POST', url: '/api/score', headers: json, body: '{oops' })).status, 400);
+  assert.strictEqual((await request(port, { method: 'POST', url: '/api/score', headers: json, body: '{"path":""}' })).status, 400);
+  const missing = await request(port, { method: 'POST', url: '/api/score', headers: Object.assign({ Origin: `http://127.0.0.1:${port}` }, json), body: JSON.stringify({ path: path.join(root, 'none') }) });
+  assert.strictEqual(missing.status, 404);
+  const big = await request(port, { method: 'POST', url: '/api/score', headers: json, body: JSON.stringify({ path: 'x'.repeat(70 * 1024) }) }).catch(() => ({ status: 413 }));
+  assert.strictEqual(big.status, 413);
+});
+
+test('law: any Host other than 127.0.0.1/localhost with our port is refused', async () => {
+  await fc.assert(fc.asyncProperty(fc.domain(), fc.integer({ min: 1, max: 65535 }), async (host, p) => {
+    if ((host === 'localhost' || host === '127.0.0.1') && p === port) return;
+    const r = await request(port, { url: '/api/state', headers: { Host: `${host}:${p}` } });
+    assert.strictEqual(r.status, 403);
+  }), { numRuns: 40 });
+});
+
+test('law: repeated starts and stops do not leak handles', async () => {
+  const handles = () => process._getActiveHandles().length;
+  const before = handles();
+  for (let i = 0; i < 20; i++) {
+    const s = await start({ port: 0, projectsRoot: root, owners: [], skip: [] });
+    await request(s.address().port, { url: '/api/state', headers: { Host: `127.0.0.1:${s.address().port}`, Connection: 'close' } });
+    await new Promise((r) => s.close(r));
+  }
+  await new Promise((r) => setTimeout(r, 50));
+  assert.ok(handles() <= before + 1, `handles ${before} -> ${handles()}`);
+});
+
+test('server: a busy port is reported, not swallowed', async () => {
+  await assert.rejects(start({ port, projectsRoot: root }));
+});
+
+function io() {
+  const o = { out: '', err: '' };
+  return { o, io: { out: (s) => { o.out += s; }, err: (s) => { o.err += s; } } };
+}
+
+test('cli: --json gives the report of the folder', async () => {
+  const { o, io: sink } = io();
+  const r = await main([path.join(FIXTURES, 'good'), '--json'], sink, { PROJECTSCORE_DATA: root });
+  assert.strictEqual(r.code, 0);
+  const rep = JSON.parse(o.out);
+  assert.strictEqual(rep.tool, 'ProjectScore');
+  assert.strictEqual(rep.sections.find((s) => s.id === 'docs').score, 100);
+});
+
+test('cli: text in Russian and English names sections, findings and checks', async () => {
+  const a = io();
+  await main([path.join(FIXTURES, 'version-mismatch')], a.io, { PROJECTSCORE_DATA: root });
+  assert.match(a.o.out, /Оформление \(5\): 70\/100/);
+  assert.match(a.o.out, /\[А\] installer\/App\.iss:3/);
+  assert.match(a.o.out, /не проверено - будет на этапе 3/);
+  const b = io();
+  await main([path.join(FIXTURES, 'empty'), '--lang', 'en'], b.io, { PROJECTSCORE_DATA: root });
+  assert.match(b.o.out, /Docs \(5\): 55\/100/);
+  assert.match(b.o.out, /\[A\] No README/);
+  assert.match(b.o.out, /\? README header \(no README\)/);
+});
+
+test('cli: no arguments, help, missing folder', async () => {
+  const a = io();
+  assert.strictEqual((await main([], a.io)).code, 2);
+  assert.match(a.o.err, /usage/);
+  assert.strictEqual((await main(['--help'], io().io)).code, 0);
+  const c = io();
+  assert.strictEqual((await main([path.join(root, 'none')], c.io, { PROJECTSCORE_DATA: root })).code, 2);
+  assert.match(c.o.err, /not a folder/);
+});
+
+test('cli: serve starts the server on the given port', async () => {
+  const a = io();
+  const r = await main(['serve', '--port', '0'], a.io, { PROJECTSCORE_DATA: root });
+  try {
+    assert.match(a.o.out, /http:\/\/127\.0\.0\.1:\d+\//);
+    const p = r.server.address().port;
+    assert.strictEqual((await request(p, { url: '/api/state' })).status, 200);
+  } finally { r.server.close(); }
+});
+
+test('cli: serve tells about a broken settings file', async () => {
+  const d = tmpDir();
+  try {
+    writeFiles(d, { 'settings.json': '{broken' });
+    const a = io();
+    const r = await main(['serve', '--port', '0'], a.io, { PROJECTSCORE_DATA: d });
+    r.server.close();
+    assert.match(a.o.out, /broken-json/);
+  } finally { rm(d); }
+});
+
+test('cli: arguments are parsed', () => {
+  assert.deepStrictEqual(parseArgs(['x', '--json', '--lang', 'en', '--port', '5', '--open']), { _: ['x'], json: true, open: true, lang: 'en', port: 5 });
+  assert.strictEqual(parseArgs(['--lang', 'de']).lang, 'ru');
+});
+
+test('report: not a folder', () => {
+  assert.throws(() => scoreProject(path.join(root, 'none')), (e) => e.code === 'ENOTDIR');
+});

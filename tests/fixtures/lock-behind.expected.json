@@ -1,0 +1,14 @@
+{
+ "score": 95,
+ "findings": [
+  {
+   "rule": "rules.version.lock",
+   "file": "package-lock.json",
+   "line": 3,
+   "params": {
+    "got": "1.1.0",
+    "want": "1.2.0"
+   }
+  }
+ ]
+}

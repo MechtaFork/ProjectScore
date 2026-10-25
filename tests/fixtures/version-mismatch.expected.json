@@ -1,0 +1,14 @@
+{
+ "score": 70,
+ "findings": [
+  {
+   "rule": "rules.version.mismatch",
+   "file": "installer/App.iss",
+   "line": 3,
+   "params": {
+    "got": "1.2.0",
+    "want": "1.3.0"
+   }
+  }
+ ]
+}
