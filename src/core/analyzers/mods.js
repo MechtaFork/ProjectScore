@@ -111,7 +111,7 @@ function teardown(ctx, mods, findings, stat) {
     let problem = null;
     if (!prev || !ctx.files.includes(prev)) problem = { ru: 'нет файла превью', en: 'no preview file' };
     else if (!size) problem = { ru: 'не картинка PNG/JPEG', en: 'not a PNG/JPEG picture' };
-    else if (size.bytes > PREVIEW_MAX) problem = { ru: `${(size.bytes / 1048576).toFixed(1)} МБ, больше 1 МБ`, en: `${(size.bytes / 1048576).toFixed(1)} MB, over 1 MB` };
+    else if (size.bytes > PREVIEW_MAX) problem = { ru: `${(size.bytes / 1048576).toFixed(1).replace('.', ',')} МБ, больше 1 МБ`, en: `${(size.bytes / 1048576).toFixed(1)} MB, over 1 MB` };
     else if (Math.min(size.w, size.h) < 512) problem = { ru: `${size.w}x${size.h}, меньше 512`, en: `${size.w}x${size.h}, under 512` };
     if (problem) {
       findings.push(finding('V', 'mods.preview', { file: prev || infoFile, params: { mod: m.name, problem, want: { ru: 'JPEG до 1 МБ, сторона от 512 px', en: 'a JPEG up to 1 MB, side from 512 px' } } }));

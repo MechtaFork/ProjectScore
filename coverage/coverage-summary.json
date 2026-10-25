@@ -1,28 +1,28 @@
 {
  "total": {
   "lines": {
-   "total": 4615,
-   "covered": 4592,
+   "total": 5192,
+   "covered": 5163,
    "skipped": 0,
-   "pct": 99.5
+   "pct": 99.44
   },
   "statements": {
-   "total": 4615,
-   "covered": 4592,
+   "total": 5192,
+   "covered": 5163,
    "skipped": 0,
-   "pct": 99.5
+   "pct": 99.44
   },
   "functions": {
-   "total": 265,
-   "covered": 256,
+   "total": 284,
+   "covered": 275,
    "skipped": 0,
-   "pct": 96.6
+   "pct": 96.83
   },
   "branches": {
-   "total": 2541,
-   "covered": 2288,
+   "total": 2767,
+   "covered": 2483,
    "skipped": 0,
-   "pct": 90.04
+   "pct": 89.73
   },
   "branchesTrue": {
    "total": 0,
@@ -85,28 +85,28 @@
  },
  "src/core/deep.js": {
   "lines": {
-   "total": 40,
-   "covered": 40,
+   "total": 50,
+   "covered": 50,
    "skipped": 0,
    "pct": 100
   },
   "functions": {
-   "total": 3,
-   "covered": 2,
+   "total": 4,
+   "covered": 3,
    "skipped": 0,
-   "pct": 66.66
+   "pct": 75
   },
   "statements": {
-   "total": 40,
-   "covered": 40,
+   "total": 50,
+   "covered": 50,
    "skipped": 0,
    "pct": 100
   },
   "branches": {
-   "total": 10,
-   "covered": 9,
+   "total": 14,
+   "covered": 12,
    "skipped": 0,
-   "pct": 90
+   "pct": 85.71
   }
  },
  "src/core/files.js": {
@@ -163,8 +163,8 @@
  },
  "src/core/messages.js": {
   "lines": {
-   "total": 157,
-   "covered": 157,
+   "total": 159,
+   "covered": 159,
    "skipped": 0,
    "pct": 100
   },
@@ -175,14 +175,14 @@
    "pct": 100
   },
   "statements": {
-   "total": 157,
-   "covered": 157,
+   "total": 159,
+   "covered": 159,
    "skipped": 0,
    "pct": 100
   },
   "branches": {
-   "total": 30,
-   "covered": 30,
+   "total": 34,
+   "covered": 34,
    "skipped": 0,
    "pct": 100
   }
@@ -267,8 +267,8 @@
  },
  "src/core/report.js": {
   "lines": {
-   "total": 50,
-   "covered": 50,
+   "total": 51,
+   "covered": 51,
    "skipped": 0,
    "pct": 100
   },
@@ -279,8 +279,8 @@
    "pct": 100
   },
   "statements": {
-   "total": 50,
-   "covered": 50,
+   "total": 51,
+   "covered": 51,
    "skipped": 0,
    "pct": 100
   },
@@ -441,10 +441,10 @@
    "pct": 98.07
   },
   "branches": {
-   "total": 138,
-   "covered": 133,
+   "total": 139,
+   "covered": 134,
    "skipped": 0,
-   "pct": 96.37
+   "pct": 96.4
   }
  },
  "src/core/analyzers/code.js": {
@@ -475,8 +475,8 @@
  },
  "src/core/analyzers/docs.js": {
   "lines": {
-   "total": 264,
-   "covered": 264,
+   "total": 268,
+   "covered": 268,
    "skipped": 0,
    "pct": 100
   },
@@ -487,16 +487,16 @@
    "pct": 100
   },
   "statements": {
-   "total": 264,
-   "covered": 264,
+   "total": 268,
+   "covered": 268,
    "skipped": 0,
    "pct": 100
   },
   "branches": {
-   "total": 158,
-   "covered": 151,
+   "total": 160,
+   "covered": 152,
    "skipped": 0,
-   "pct": 95.56
+   "pct": 95
   }
  },
  "src/core/analyzers/health.js": {
@@ -519,10 +519,36 @@
    "pct": 100
   },
   "branches": {
-   "total": 141,
-   "covered": 122,
+   "total": 139,
+   "covered": 120,
    "skipped": 0,
-   "pct": 86.52
+   "pct": 86.33
+  }
+ },
+ "src/core/analyzers/look.js": {
+  "lines": {
+   "total": 163,
+   "covered": 163,
+   "skipped": 0,
+   "pct": 100
+  },
+  "functions": {
+   "total": 7,
+   "covered": 7,
+   "skipped": 0,
+   "pct": 100
+  },
+  "statements": {
+   "total": 163,
+   "covered": 163,
+   "skipped": 0,
+   "pct": 100
+  },
+  "branches": {
+   "total": 77,
+   "covered": 69,
+   "skipped": 0,
+   "pct": 89.61
   }
  },
  "src/core/analyzers/mods.js": {
@@ -603,6 +629,32 @@
    "pct": 93.58
   }
  },
+ "src/core/analyzers/texts.js": {
+  "lines": {
+   "total": 170,
+   "covered": 170,
+   "skipped": 0,
+   "pct": 100
+  },
+  "functions": {
+   "total": 6,
+   "covered": 6,
+   "skipped": 0,
+   "pct": 100
+  },
+  "statements": {
+   "total": 170,
+   "covered": 170,
+   "skipped": 0,
+   "pct": 100
+  },
+  "branches": {
+   "total": 73,
+   "covered": 61,
+   "skipped": 0,
+   "pct": 83.56
+  }
+ },
  "src/core/code/parse.js": {
   "lines": {
    "total": 185,
@@ -627,6 +679,58 @@
    "covered": 92,
    "skipped": 0,
    "pct": 88.46
+  }
+ },
+ "src/core/look/laws.js": {
+  "lines": {
+   "total": 111,
+   "covered": 111,
+   "skipped": 0,
+   "pct": 100
+  },
+  "functions": {
+   "total": 1,
+   "covered": 1,
+   "skipped": 0,
+   "pct": 100
+  },
+  "statements": {
+   "total": 111,
+   "covered": 111,
+   "skipped": 0,
+   "pct": 100
+  },
+  "branches": {
+   "total": 1,
+   "covered": 1,
+   "skipped": 0,
+   "pct": 100
+  }
+ },
+ "src/core/look/web-run.js": {
+  "lines": {
+   "total": 106,
+   "covered": 100,
+   "skipped": 0,
+   "pct": 94.33
+  },
+  "functions": {
+   "total": 4,
+   "covered": 4,
+   "skipped": 0,
+   "pct": 100
+  },
+  "statements": {
+   "total": 106,
+   "covered": 100,
+   "skipped": 0,
+   "pct": 94.33
+  },
+  "branches": {
+   "total": 55,
+   "covered": 48,
+   "skipped": 0,
+   "pct": 87.27
   }
  },
  "src/core/tests/common.js": {
@@ -839,10 +943,10 @@
  },
  "src/server/server.js": {
   "lines": {
-   "total": 148,
-   "covered": 144,
+   "total": 158,
+   "covered": 154,
    "skipped": 0,
-   "pct": 97.29
+   "pct": 97.46
   },
   "functions": {
    "total": 8,
@@ -851,16 +955,16 @@
    "pct": 100
   },
   "statements": {
-   "total": 148,
-   "covered": 144,
+   "total": 158,
+   "covered": 154,
    "skipped": 0,
-   "pct": 97.29
+   "pct": 97.46
   },
   "branches": {
-   "total": 91,
-   "covered": 77,
+   "total": 102,
+   "covered": 86,
    "skipped": 0,
-   "pct": 84.61
+   "pct": 84.31
   }
  }
 }

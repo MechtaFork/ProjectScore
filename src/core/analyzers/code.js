@@ -36,8 +36,8 @@ register({
       en: { title: 'Long files (over 800 lines): {count}', why: 'In a huge file it is hard to find things and edits collide.', fix: 'Split by meaning: {list}.' },
     },
     'code.dupes': {
-      ru: { title: 'Повторы кода: {count} мест ({pct} % строк)', why: 'Скопированный код чинят в одном месте и забывают в другом.', fix: 'Вынести общее в функцию: {list}.' },
-      en: { title: 'Duplicated code: {count} places ({pct} % of lines)', why: 'Copied code gets fixed in one place and forgotten in the other.', fix: 'Move the common part into a function: {list}.' },
+      ru: { title: 'Повторы кода: {count} (строк в повторах - {pct} %)', why: 'Скопированный код чинят в одном месте и забывают в другом.', fix: 'Вынести общее в функцию: {list}.' },
+      en: { title: 'Duplicated code: {count} (lines in copies - {pct} %)', why: 'Copied code gets fixed in one place and forgotten in the other.', fix: 'Move the common part into a function: {list}.' },
     },
     'code.dead': {
       ru: { title: 'Похоже на мёртвый код: {count}', why: 'Функции, которые нигде не вызываются, только мешают читать и путают.', fix: 'Проверить и удалить: {list}.' },

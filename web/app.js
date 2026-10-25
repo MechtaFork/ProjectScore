@@ -9,7 +9,7 @@
   const THEME_KEY = 'projectscore-theme';
   const LANG_KEY = 'projectscore-lang';
 
-  const state = { lang: 'ru', projects: [], filter: '', report: null, current: null, busy: false, error: null, loading: null, reqId: 0, job: null, runOpts: { flaky: false, probe: false, mutants: false, full: false }, covFile: null, pollMs: 1000 };
+  const state = { lang: 'ru', projects: [], filter: '', report: null, current: null, busy: false, error: null, loading: null, reqId: 0, job: null, runOpts: { look: true, flaky: false, probe: false, mutants: false, full: false }, covFile: null, pollMs: 1000 };
   const $ = (id) => document.getElementById(id);
 
   function store(key, value) { try { localStorage.setItem(key, value); } catch (e) { /* приватный режим */ } }
@@ -19,6 +19,11 @@
     const dict = I18N[state.lang] || I18N.ru;
     const s = dict[key] !== undefined ? dict[key] : (I18N.ru[key] !== undefined ? I18N.ru[key] : key);
     return String(s).replace(/\{(\w+)\}/g, (m, k) => (params && params[k] !== undefined ? String(params[k]) : m));
+  }
+
+  // Дробные числа в русском интерфейсе - с запятой (87,3 %).
+  function num(n) {
+    return state.lang === 'ru' ? String(n).replace('.', ',') : String(n);
   }
 
   function el(tag, cls, text) {
@@ -245,6 +250,7 @@
     for (const s of r.sections.filter((x) => x.checks.length > 0)) {
       const p = details(`${t(`section.${s.id}`)}: ${t('result.checks')}`, s, { details: s.id });
       if (s.id === 'code' && s.tiles && s.tiles.length) p.append(renderTiles(s.tiles));
+      if (s.id === 'look' && s.shots && s.shots.length) p.append(renderShots(s.shots));
       box.append(p);
     }
     for (const x of Object.values(r.extras || {})) {
@@ -268,7 +274,7 @@
     p.dataset.run = '1';
     p.append(el('h2', null, t('run.title')), el('p', 'hint', t('run.hint')));
     const opts = el('div', 'run-opts');
-    for (const k of ['flaky', 'probe', 'mutants', 'full']) {
+    for (const k of ['look', 'flaky', 'probe', 'mutants', 'full']) {
       const lab = el('label', 'check');
       const box = document.createElement('input');
       box.type = 'checkbox';
@@ -341,6 +347,27 @@
     try { await fetch(`/api/jobs/${state.job.id}/cancel`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); } catch (e) { /* ответит опрос */ }
   }
 
+  // ---------- Снимки вида (раздел «Вид») ----------
+  function renderShots(shots) {
+    const wrap = el('div', 'shots-wrap');
+    wrap.append(el('h3', null, t('shots.title')), el('p', 'hint', t('shots.hint')));
+    const grid = el('div', 'shots');
+    for (const s of shots) {
+      const a = el('a', 'shot');
+      a.href = `/api/shot?file=${encodeURIComponent(s.file)}`;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      const img = document.createElement('img');
+      img.loading = 'lazy';
+      img.src = a.href;
+      img.alt = t('shots.alt', { page: s.page, size: s.size, scheme: t(`shots.${s.scheme}`) });
+      a.append(img, el('span', 'shot-cap', `${s.page} · ${s.size} px · ${t(`shots.${s.scheme}`)}`));
+      grid.append(a);
+    }
+    wrap.append(grid);
+    return wrap;
+  }
+
   // ---------- Плитки сложных мест (раздел «Код») ----------
   // Площадь - строки файла, цвет - сложность самой сложной функции, а если был прогон
   // тестов - покрытие (слабо покрыто = красное). Плитки - HTML, чтобы подписи читались.
@@ -367,7 +394,7 @@
       d.style.width = `${r.w}%`;
       d.style.height = `${(r.h / H) * 100}%`;
       d.style.setProperty('--tile', tileColor(r.item));
-      const info = t('tiles.info', { file: r.item.file, lines: r.item.lines, cx: r.item.complexity, cov: r.item.coverage === null || r.item.coverage === undefined ? '-' : `${r.item.coverage} %`, ch: r.item.changes });
+      const info = t('tiles.info', { file: r.item.file, lines: r.item.lines, cx: r.item.complexity, cov: r.item.coverage === null || r.item.coverage === undefined ? '-' : `${num(r.item.coverage)} %`, ch: r.item.changes });
       d.title = info;
       d.setAttribute('aria-label', info);
       if (r.w > (narrow ? 22 : 9) && (r.h / H) * 100 > (narrow ? 9 : 16)) d.append(el('span', 'tile-name', r.item.file.split('/').pop()));
@@ -396,7 +423,7 @@
       if (state.covFile && state.covFile.file === f.file) b.setAttribute('aria-current', 'true');
       const bp = pct(f.branches.covered, f.branches.total);
       const lp = pct(f.lines.covered, f.lines.total);
-      const val = el('span', 'cov-val', `${t('cov.branches')} ${bp === null ? '-' : `${bp} %`} · ${t('cov.lines')} ${lp === null ? '-' : `${lp} %`}`);
+      const val = el('span', 'cov-val', `${t('cov.branches')} ${bp === null ? '-' : `${num(bp)} %`} · ${t('cov.lines')} ${lp === null ? '-' : `${num(lp)} %`}`);
       // Цвет - квадратиком рядом, а не цветом текста: жёлтый текст на светлой теме не читается.
       if (bp !== null) { const dot = el('i', 'cov-dot'); dot.style.background = barColor(bp); val.prepend(dot); }
       b.append(el('span', 'cov-name mono', f.file), val);

@@ -1,11 +1,12 @@
 'use strict';
-// Долгая оценка «по кнопке»: прогон тестов проекта (и дальше - вид, скорость).
+// Долгая оценка «по кнопке»: прогон тестов проекта, снимки вида (и дальше - скорость).
 // Сначала тяжёлые прогоны (асинхронно, с отменой и прогрессом), потом обычная оценка
 // с их результатами - один отчёт того же формата.
 
 const path = require('path');
 const { scoreProject } = require('./report');
 const { makeContext } = require('./context');
+const { dataDir } = require('./settings');
 
 // Языки тестов: модуль прогона и признак «у проекта есть такие тесты».
 function runners() {
@@ -17,7 +18,11 @@ function runners() {
   };
 }
 
-// parts: { tests: true, flaky, probe, mutants, full } ; opts.onProgress(step), opts.signal.
+function stamp(d = new Date()) {
+  return d.toISOString().replace(/[:.]/g, '-').slice(0, 19);
+}
+
+// parts: { tests, flaky, probe, mutants, full, look } ; opts.onProgress(step), opts.signal.
 async function deepScore(dir, opts = {}) {
   const root = path.resolve(dir);
   const parts = opts.parts || { tests: true };
@@ -26,7 +31,6 @@ async function deepScore(dir, opts = {}) {
   if (parts.tests) {
     const read = (f) => ctx.read(f);
     for (const [lang, mod] of Object.entries(runners())) {
-      if (typeof mod.analyze !== 'function') continue;
       if (opts.signal && opts.signal.aborted) break;
       if (opts.onProgress) opts.onProgress(`tests.${lang}`);
       testRuns[lang] = await mod.analyze(root, Object.assign({}, opts, {
@@ -34,7 +38,13 @@ async function deepScore(dir, opts = {}) {
       }));
     }
   }
-  return scoreProject(root, Object.assign({}, opts, { testRuns, deep: parts }));
+  let lookRun = null;
+  if (parts.look && !(opts.signal && opts.signal.aborted)) {
+    if (opts.onProgress) opts.onProgress('look.web');
+    const shotsDir = path.join(opts.shotsRoot || path.join(dataDir(opts.env), 'shots'), `${path.basename(root)}-${stamp()}`);
+    lookRun = await require('./look/web-run').analyze(root, Object.assign({}, opts, { files: ctx.files, shotsDir }));
+  }
+  return scoreProject(root, Object.assign({}, opts, { testRuns, lookRun, deep: parts }));
 }
 
 module.exports = { deepScore, runners };
