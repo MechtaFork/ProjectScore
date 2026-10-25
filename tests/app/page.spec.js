@@ -30,6 +30,13 @@ test.beforeAll(async () => {
     'tests/__init__.py': '',
     'tests/test_calc.py': ['from calc.core.calc import clamp', '', '', 'def test_low():', '    assert clamp(-1, 0, 9) == 0', '', '', 'def test_mid():', '    assert clamp(5, 0, 9) == 5', ''].join('\n'),
   });
+  // Проект с дюжиной файлов разного размера - для плиток раздела «Код».
+  const tileFiles = {};
+  for (let i = 0; i < 12; i++) {
+    const ifs = Array.from({ length: i * 3 }, (_, k) => `  if (x === ${k}) { return ${k}; }`).join('\n');
+    tileFiles[`src/module_with_a_long_name_${i}.js`] = `function f${i}(x) {\n${ifs}\n${'  x += 1;\n'.repeat(10 + i * 25)}  return x;\n}\nmodule.exports = { f${i} };\n`;
+  }
+  writeFiles(path.join(root, 'Elsewhere', 'Tiles'), tileFiles);
   writeFiles(root, { 'catalog.json': JSON.stringify([{ name: 'GoodApp', title_ru: 'Хороший образец', local: 'Projects\\Apps\\GoodApp' }]) });
   server = await start({ port: 0, projectsRoot: projects, owners: ['ALEXalesha'], skip: [], catalogFile: path.join(root, 'catalog.json'), installAllFile: null, ...QUIET });
   base = `http://127.0.0.1:${server.address().port}/`;
@@ -171,7 +178,7 @@ test('clicking a project scores it: sections with findings, health and memory wi
   await expect(page.locator('#path')).toHaveValue(/DashApp$/);
   await expect(page.locator('.sec[data-section="docs"] .val')).toHaveText('90/100');
   await expect(page.locator('.sec .val.none')).toHaveCount(3);
-  await expect(page.locator('.sec[data-section="code"] .val')).toContainText('не проверено - будет на этапе 6');
+  await expect(page.locator('.sec[data-section="code"] .val')).toContainText('не проверено');
   await expect(page.locator('.sec[data-section="tests"] .val')).toHaveText('70/100');
   await expect(page.locator('.sec[data-section="security"] .val')).toHaveText('100/100');
   await expect(page.locator('.sec[data-section="build"] .val')).toHaveText('100/100');
@@ -237,7 +244,7 @@ test('English: texts, findings and sections switch, the choice survives a reload
   await expect(page.locator('#submit')).toHaveText('Score');
   await expect(page.locator('.sec[data-section="docs"] .name')).toContainText('Docs');
   await expect(page.locator('[data-details="docs"] .finding .f-title').first()).toContainText('Long dashes');
-  await expect(page.locator('.sec[data-section="code"] .val')).toContainText('not checked - comes in stage 6');
+  await expect(page.locator('.sec[data-section="code"] .val')).toContainText('not checked');
   await expect(page.locator('#run-start')).toHaveText('Run tests');
   expect(await page.evaluate(() => document.documentElement.lang)).toBe('en');
   await page.reload();
@@ -345,4 +352,27 @@ test('run tests: progress with a cancel button; cancelled and failed runs say so
   status = 'failed';
   await page.locator('#run-start').click();
   await expect(page.locator('.run-status')).toHaveText('Прогон не удался: boom');
+});
+
+test('code tiles: one tile per file, bigger file - bigger tile, colour by complexity, readable in two themes and sizes', async ({ page }) => {
+  await open(page);
+  await page.locator('#path').fill(path.join(root, 'Elsewhere', 'Tiles'));
+  await page.locator('#path').press('Enter');
+  await expect(page.locator('[data-details="code"] .tile')).toHaveCount(12);
+  const areas = await page.$$eval('[data-details="code"] .tile', (els) => els.map((e) => ({ a: e.offsetWidth * e.offsetHeight, t: e.title })));
+  const big = areas.find((x) => x.t.includes('_11.js'));
+  const small = areas.find((x) => x.t.includes('_0.js'));
+  expect(big.a).toBeGreaterThan(small.a * 5);
+  expect(big.t).toMatch(/сложность до 34/);
+  for (const theme of ['warm', 'light']) {
+    for (const size of [{ width: 360, height: 740 }, { width: 1280, height: 800 }]) {
+      await page.setViewportSize(size);
+      await page.evaluate((th) => { window.ProjectScoreApp.setTheme(th); window.ProjectScoreApp.setLang('ru'); }, theme);
+      await page.locator('[data-details="code"] .tiles').scrollIntoViewIfNeeded();
+      await page.screenshot({ path: path.join(SHOTS, `tiles-${theme}-${size.width}.png`), fullPage: true });
+      expect(await lookProblems(page)).toEqual([]);
+      const cut = await page.$$eval('.tile-name', (els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1 || e.parentElement.scrollHeight > e.parentElement.clientHeight + 1).length);
+      expect(cut).toBe(0);
+    }
+  }
 });
