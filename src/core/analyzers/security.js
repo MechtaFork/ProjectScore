@@ -36,7 +36,7 @@ const SECRETS = [
   { kind: 'private key', re: /-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP |ENCRYPTED )?PRIVATE KEY-----/ },
 ];
 // То же для git log -G (POSIX ERE, без \b и опережающих проверок).
-const SECRETS_ERE = 'AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{50}|sk-ant-[A-Za-z0-9_-]{20}|sk-(proj-)?[A-Za-z0-9_-]{32}'
+const SECRETS_ERE = 'AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{50}|sk-ant-[A-Za-z0-9_-]{20}|sk-(proj-)?[A-Za-z0-9_-]{32}' // projectscore: ignore (шаблоны, не секрет)
   + '|AIza[0-9A-Za-z_-]{35}|[0-9]{8,10}:AA[A-Za-z0-9_-]{33}|xox[abprs]-[A-Za-z0-9-]{10}|BEGIN [A-Z ]*PRIVATE KEY';
 // Пароль или ключ, записанный прямо в коде: имя переменной + длинная случайная строка.
 const ASSIGN_RE = /\b(?:api[_-]?key|secret|token|passw(?:or)?d|pwd|auth[_-]?key)\w*["']?\s*[:=]\s*["']([^"'\s]{16,})["']/i;

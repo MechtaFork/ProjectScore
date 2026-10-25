@@ -159,3 +159,48 @@ button, input { font: inherit; color: inherit; }
   .sec .val.none { grid-column: 1 / -1; text-align: left; }
   .summary { gap: 12px; }
 }
+
+/* Загрузка: крутилка и полосы-скелетон вместо чисел прежнего проекта. */
+.loading .load-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font-size: 15px; overflow-wrap: anywhere; }
+.spinner { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 3px solid var(--bar-track); border-top-color: var(--accent); animation: ps-spin 0.9s linear infinite; }
+.skeleton { height: 14px; margin: 10px 0; border-radius: 7px; background: var(--bar-track); animation: ps-pulse 1.4s ease-in-out infinite; }
+.skeleton:nth-child(odd) { width: 72%; }
+@keyframes ps-spin { to { transform: rotate(360deg); } }
+@keyframes ps-pulse { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .spinner, .skeleton { animation: none; } }
+
+/* Заметка раздела под полосой (например, «без прогона - только чтение тестов»). */
+.sec .sec-note { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
+
+/* Прогон тестов */
+.run-opts { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 10px 0; }
+.check { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; cursor: pointer; }
+.check input { width: 18px; height: 18px; accent-color: var(--accent); }
+.run-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.run-status { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); }
+.run-status.failed { color: var(--bad); font-weight: 600; }
+
+/* Карта покрытия */
+.cov-files { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 360px; overflow: auto; }
+.cov-file { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px 12px; align-items: center; text-align: left;
+  padding: 8px 10px; border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--text); font: inherit; cursor: pointer; }
+.cov-file:hover { background: var(--row-hover); }
+.cov-file[aria-current="true"] { background: var(--row-active); }
+.cov-name { overflow-wrap: anywhere; }
+.cov-val { font-weight: 600; font-size: 13px; white-space: nowrap; }
+.cov-tag { font-size: 13px; color: var(--muted); }
+.cov-source { margin-top: 14px; }
+.cov-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-bottom: 8px; overflow-wrap: anywhere; }
+.cov-legend { display: inline-flex; flex-wrap: wrap; gap: 10px; font-size: 13px; }
+.lg { padding-left: 16px; position: relative; }
+.lg::before { content: ""; position: absolute; left: 0; top: 3px; width: 11px; height: 11px; border-radius: 3px; }
+.lg-hit::before { background: var(--good); } .lg-part::before { background: var(--mid); } .lg-miss::before { background: var(--bad); }
+.code { list-style: none; margin: 0; padding: 0; max-height: 520px; overflow: auto; border: 1px solid var(--panel-border); border-radius: 10px; }
+.code .ln { display: grid; grid-template-columns: 48px minmax(0, 1fr); border-left: 4px solid transparent; }
+.code .num { color: var(--muted); text-align: right; padding-right: 10px; user-select: none; }
+.code .src { white-space: pre-wrap; overflow-wrap: anywhere; }
+.code .hit { border-left-color: var(--good); }
+.code .part { border-left-color: var(--mid); background: color-mix(in srgb, var(--mid) 14%, transparent); }
+.code .miss { border-left-color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, transparent); }
+@media (max-width: 759.98px) { .cov-file { grid-template-columns: minmax(0, 1fr); } }
+.cov-dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }

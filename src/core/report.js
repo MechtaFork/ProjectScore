@@ -12,9 +12,10 @@ const docs = require('./analyzers/docs');
 const security = require('./analyzers/security');
 const build = require('./analyzers/build');
 const health = require('./analyzers/health');
+const tests = require('./analyzers/tests');
 const pkg = require('../../package.json');
 
-const ANALYZERS = { docs: docs.analyze, security: security.analyze, build: build.analyze };
+const ANALYZERS = { tests: tests.analyze, docs: docs.analyze, security: security.analyze, build: build.analyze };
 
 function scoreProject(dir, opts = {}) {
   const root = path.resolve(dir);

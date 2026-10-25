@@ -41,7 +41,7 @@ const MUTANTS = [
   // Версии и файлы
   { name: 'versions: #ifndef fallback compared', file: 'src/core/versions.js', from: 'if (m && !guard.includes(m[1]))', to: 'if (m)', test: T('docs-fixtures') },
   { name: 'versions: installer never compared', file: 'src/core/versions.js', from: "if (!apps.some((a) => a.version === inst.version)) {", to: 'if (false) {', test: T('build') },
-  { name: 'versions: test projects counted', file: 'src/core/versions.js', from: 'if (FIXTURE_RE.test(f) || VENDOR_RE.test(f) || isTestPath(f)) continue;', to: 'if (FIXTURE_RE.test(f) || VENDOR_RE.test(f)) continue;', test: T('docs-fixtures') },
+  { name: 'versions: test projects counted', file: 'src/core/versions.js', from: ' || isTestPath(f)) continue;', to: ') continue;', test: T('docs-fixtures') },
   { name: 'versions: lock file not compared', file: 'src/core/versions.js', from: "if (pkg.version !== lock.version) problems.push(", to: 'if (false) problems.push(', test: T('docs-fixtures') },
   { name: 'versions: pyproject not compared', file: 'src/core/versions.js', from: 'if (!mods.some((m) => m.version === py.version)) {', to: 'if (false) {', test: T('docs-fixtures') },
   { name: 'files: untracked files counted in a git repo', file: 'src/core/files.js', from: '  if (isGitRepo(dir)) {\n    const out = git(dir', to: '  if (false) {\n    const out = git(dir', test: T('docs-laws') },
@@ -76,6 +76,26 @@ const MUTANTS = [
   { name: 'memory: staleness never noticed', file: 'src/core/analyzers/health.js', from: 'if (lag > 3) {', to: 'if (lag > 100000) {', test: T('health') },
   { name: 'memory: exact file name not preferred', file: 'src/core/analyzers/health.js', from: 'if (base === `${k}project`) score = Math.max(score, 3);', to: 'if (base === `${k}project`) score = Math.max(score, 2);', test: T('health') },
   { name: 'memory: catalog line not looked up', file: 'src/core/analyzers/health.js', from: "else if (cat) checks.push(check('catalog', 'ok'));", to: "else if (true) checks.push(check('catalog', 'ok'));", test: T('health') },
+  // Сборник с копиями игр (находка 25.10)
+  { name: 'versions: nested game copies counted', file: 'src/core/versions.js', from: '|| NESTED_RE.test(f) ', to: '', test: T('docs-laws') },
+  { name: 'versions: deep python version files counted', file: 'src/core/versions.js', from: "    if (reader.read === fromPython && f.replace(/^src\\//, '').split('/').length > 2) continue;\n", to: '', test: T('docs-laws') },
+  // Тесты Python и раздел «Тесты» (этап 3)
+  { name: 'python: coverage not wrapped around pytest', file: 'src/core/tests/python.js', from: 'const args = [...cov, ...testArgs];', to: 'const args = [...testArgs];', test: T('python-run') },
+  { name: 'python: tests run without needed packages', file: 'src/core/tests/python.js', from: 'if (tools.missing.length) {', to: 'if (false) {', test: T('python-run') },
+  { name: 'python: probe never finds a blind spot', file: 'src/core/tests/python.js', from: 'const caught = !r.summary || r.summary.failed > 0 || r.code !== 0;', to: 'const caught = true;', test: T('python-run') },
+  { name: 'python: every test called flaky', file: 'src/core/tests/python.js', from: "s.has('passed') && s.has('failed')", to: 's.size > 0', test: T('python-run') },
+  { name: 'python: tests without assert not noticed', file: 'src/core/tests/python.js', from: 'if (!checks.test(text2) && ', to: 'if (false && ', test: T('python-run') },
+  { name: 'python: empty files on the map', file: 'src/core/tests/python.js', from: '    if (!(s.num_statements > 0)) continue;', to: '', test: T('python-run') },
+  { name: 'junit: failures counted as passed', file: 'src/core/tests/common.js', from: "if (/<(failure|error)\\b/.test(body)) status = 'failed';", to: "if (false) status = 'failed';", test: T('python-run') },
+  { name: 'coverage: windows counted in code without windows', file: 'src/core/tests/common.js', from: 'const nonUi = files.filter((f) => !f.ui);', to: 'const nonUi = files;', test: T('python-run') },
+  { name: 'coverage: window import not recognised', file: 'src/core/tests/common.js', from: '(PySide6|PyQt5|PyQt6|tkinter|pygame|kivy)', to: '(PyQt5|PyQt6|tkinter|pygame|kivy)', test: T('python-run') },
+  { name: 'tests: low core coverage accepted', file: 'src/core/analyzers/tests.js', from: 'if (c !== null && c < CORE_GOAL) {', to: 'if (c !== null && c < 50) {', test: T('python-run') },
+  { name: 'tests: missing packages blamed on the code', file: 'src/core/analyzers/tests.js', from: "if (r.missing && r.missing.length) {\n", to: "if (false) {\n", test: T('python-run') },
+  { name: 'tests: no tests is not a finding', file: 'src/core/analyzers/tests.js', from: "findings.push(finding('A', 'tests.none'));", to: '', test: T('python-run') },
+  { name: 'js: regex literal with a quote breaks the body', file: 'src/core/tests/js.js', from: "if (text[j] === '/') { i = j; continue; }", to: '', test: T('static-tests') },
+  { name: 'js: skipped tests not noticed', file: 'src/core/tests/js.js', from: "if (m[3] === '.skip' || m[3] === '.todo')", to: "if (m[3] === '.todo')", test: T('static-tests') },
+  { name: 'csharp: braces in strings counted', file: 'src/core/tests/csharp.js', from: ".replace(/@?\"(?:[^\"\\\\]|\\\\.|\"\")*\"/g, '\"\"')", to: '', test: T('static-tests') },
+  { name: 'server: source outside the project served', file: 'src/server/server.js', from: '|| !file.startsWith(root + path.sep)', to: '', test: T('server-cli') },
   // Проекты и настройки
   { name: 'projects: foreign clones listed', file: 'src/core/projects.js', from: "if (owner !== 'foreign') {", to: 'if (true) {', test: T('projects-settings') },
   { name: 'projects: skip list ignored', file: 'src/core/projects.js', from: 'if (skip.has(r.toLowerCase())) continue;', to: '', test: T('projects-settings') },
@@ -84,7 +104,7 @@ const MUTANTS = [
   { name: 'settings: broken file throws', file: 'src/core/settings.js', from: "try { json = JSON.parse(raw); } catch { return { settings: out, file, problem: 'broken-json' }; }", to: 'json = JSON.parse(raw);', test: T('projects-settings') },
   // Сервер
   { name: 'server: Host not checked', file: 'src/server/server.js', from: "if (!hosts.has(String(req.headers.host || '').toLowerCase())) return send(res, 403, { error: 'bad host' });", to: '', test: T('server-cli') },
-  { name: 'server: Origin not checked', file: 'src/server/server.js', from: "if (origin && !hosts.has(origin.replace(/^https?:\\/\\//i, '').toLowerCase())) return send(res, 403, { error: 'bad origin' });", to: '', test: T('server-cli') },
+  { name: 'server: Origin not checked', file: 'src/server/server.js', from: "if (origin && !hosts.has(origin.replace(/^https?:\\/\\//i, '').toLowerCase())) { send(res, 403", to: "if (false) { send(res, 403", test: T('server-cli') },
   { name: 'server: path outside web served', file: 'src/server/server.js', from: "if (!file.startsWith(WEB + path.sep)) return send(res, 403, { error: 'forbidden' });", to: '', test: T('server-cli') },
   // Страница
   { name: 'page: light theme muted text too pale', file: 'web/themes.css', from: '  --muted: rgba(27, 32, 48, 0.76);', to: '  --muted: rgba(27, 32, 48, 0.55);', app: 'tests/app/page.spec.js', grep: 'look law light' },
@@ -96,6 +116,10 @@ const MUTANTS = [
   { name: 'page: theme not saved', file: 'web/app.js', from: '    store(THEME_KEY, theme);\n', to: '', app: 'tests/app/page.spec.js', grep: 'five themes' },
   { name: 'page: language not applied to findings', file: 'web/app.js', from: 'const tx = f.text[L];', to: 'const tx = f.text.ru;', app: 'tests/app/page.spec.js', grep: 'English' },
   { name: 'page: unknown theme kept', file: 'web/app.js', from: "const theme = THEMES.includes(id) ? id : 'glass';", to: 'const theme = id;', app: 'tests/app/page.spec.js', grep: 'five themes' },
+  // Загрузка (замечание Алексея 25.10)
+  { name: 'page: old numbers stay while loading', file: 'web/app.js', from: '    state.report = null;\n    state.loading = p;\n', to: '', app: 'tests/app/page.spec.js', grep: 'old numbers vanish' },
+  { name: 'page: late answer for the previous project shown', file: 'web/app.js', from: '    if (id !== state.reqId) return;\n', to: '', app: 'tests/app/page.spec.js', grep: 'old numbers vanish' },
+  { name: 'page: error keeps the spinner', file: 'web/app.js', from: '    state.loading = null;\n    state.busy = false;', to: '    state.loading = report ? null : state.loading;\n    state.busy = false;', app: 'tests/app/page.spec.js', grep: 'failed request' },
 ];
 
 // Тяжёлое - с пониженным приоритетом, дети наследуют.

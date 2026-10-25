@@ -12,6 +12,9 @@ const http = require('http');
 const path = require('path');
 const { scoreProject } = require('../core/report');
 const { listProjects } = require('../core/projects');
+const { deepScore } = require('../core/deep');
+const { readText } = require('../core/files');
+const { createQueue } = require('./jobs');
 const pkg = require('../../package.json');
 
 const WEB = path.resolve(__dirname, '..', '..', 'web');
@@ -51,7 +54,24 @@ function serveStatic(res, urlPath) {
   return send(res, 200, data, TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream');
 }
 
-function handler(settings, getPort) {
+function isDir(p) {
+  try { return fs.statSync(p).isDirectory(); } catch { return false; }
+}
+
+// POST только JSON и только со своей страницы. Возвращает тело или null (ответ уже отправлен).
+async function postJson(req, res, hosts, needPath = true) {
+  if (req.method !== 'POST') { send(res, 405, { error: 'POST only' }); return null; }
+  const origin = req.headers.origin;
+  if (origin && !hosts.has(origin.replace(/^https?:\/\//i, '').toLowerCase())) { send(res, 403, { error: 'bad origin' }); return null; }
+  if (!/^application\/json\b/i.test(String(req.headers['content-type'] || ''))) { send(res, 415, { error: 'json only' }); return null; }
+  let body;
+  try { body = JSON.parse(await readBody(req)); } catch (e) { send(res, e.status || 400, { error: 'bad json' }); return null; }
+  if (!body || typeof body !== 'object') { send(res, 400, { error: 'bad json' }); return null; }
+  if (needPath && (typeof body.path !== 'string' || !body.path.trim())) { send(res, 400, { error: 'path required' }); return null; }
+  return body;
+}
+
+function handler(settings, getPort, queue = createQueue()) {
   return async (req, res) => {
     const hosts = allowedHosts(getPort());
     if (!hosts.has(String(req.headers.host || '').toLowerCase())) return send(res, 403, { error: 'bad host' });
@@ -65,19 +85,47 @@ function handler(settings, getPort) {
         return send(res, 200, listProjects(settings));
       }
       if (url.pathname === '/api/score') {
-        if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
-        const origin = req.headers.origin;
-        if (origin && !hosts.has(origin.replace(/^https?:\/\//i, '').toLowerCase())) return send(res, 403, { error: 'bad origin' });
-        if (!/^application\/json\b/i.test(String(req.headers['content-type'] || ''))) return send(res, 415, { error: 'json only' });
-        let body;
-        try { body = JSON.parse(await readBody(req)); } catch (e) { return send(res, e.status || 400, { error: 'bad json' }); }
-        if (!body || typeof body.path !== 'string' || !body.path.trim()) return send(res, 400, { error: 'path required' });
+        const body = await postJson(req, res, hosts);
+        if (!body) return null;
         try {
           return send(res, 200, scoreProject(body.path.trim(), Object.assign({}, settings, { quick: !!body.quick })));
         } catch (e) {
           if (e.code === 'ENOTDIR') return send(res, 404, { error: 'not a folder', path: body.path });
           throw e;
         }
+      }
+      // Долгий прогон (тесты проекта) - задачей в очереди; страница спрашивает её состояние.
+      if (url.pathname === '/api/deep') {
+        const body = await postJson(req, res, hosts);
+        if (!body) return null;
+        const dir = path.resolve(body.path.trim());
+        if (!isDir(dir)) return send(res, 404, { error: 'not a folder', path: body.path });
+        const p = body.parts && typeof body.parts === 'object' ? body.parts : {};
+        const parts = { tests: true, flaky: !!p.flaky, probe: !!p.probe, mutants: !!p.mutants, full: !!p.full };
+        const job = queue.add('deep', path.basename(dir), ({ signal, progress }) => deepScore(dir, Object.assign({}, settings, { parts, signal, onProgress: progress })));
+        return send(res, 202, { id: job.id });
+      }
+      const jm = url.pathname.match(/^\/api\/jobs\/(j\d+)(\/cancel)?$/);
+      if (jm) {
+        const job = queue.get(jm[1]);
+        if (!job) return send(res, 404, { error: 'no such job' });
+        if (jm[2]) {
+          const body = await postJson(req, res, hosts, false);
+          if (!body) return null;
+          return send(res, 200, { cancelled: queue.cancel(job.id) });
+        }
+        if (req.method !== 'GET') return send(res, 405, { error: 'GET only' });
+        return send(res, 200, queue.view(job));
+      }
+      if (req.method === 'GET' && url.pathname === '/api/jobs') return send(res, 200, queue.list());
+      // Текст файла проекта для карты покрытия: только внутри папки проекта, до 1 МБ.
+      if (req.method === 'GET' && url.pathname === '/api/source') {
+        const root = path.resolve(String(url.searchParams.get('path') || ''));
+        const file = path.resolve(root, String(url.searchParams.get('file') || ''));
+        if (!isDir(root) || !file.startsWith(root + path.sep)) return send(res, 403, { error: 'outside the project' });
+        const text = readText(file, 1024 * 1024);
+        if (text === null) return send(res, 404, { error: 'no such text file' });
+        return send(res, 200, { file: path.relative(root, file).replace(/\\/g, '/'), text });
       }
       if (req.method === 'GET' && !url.pathname.startsWith('/api/')) return serveStatic(res, url.pathname);
       return send(res, 404, { error: 'not found' });

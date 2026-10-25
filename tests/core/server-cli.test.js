@@ -70,8 +70,8 @@ test('server: score a fixture, the same as the library gives', async () => {
   assert.strictEqual(treeHash(dir), before);
   const lib = scoreProject(dir, { ...QUIET, installAllFile: null, now: new Date(r.json.date) });
   assert.deepStrictEqual(r.json, JSON.parse(JSON.stringify(lib)));
-  assert.strictEqual(r.json.overall.checkedWeight, 30);
-  assert.strictEqual(r.json.sections.filter((s) => s.score === null).length, 4);
+  assert.strictEqual(r.json.overall.checkedWeight, 65);
+  assert.strictEqual(r.json.sections.filter((s) => s.score === null).length, 3);
   assert.deepStrictEqual(Object.keys(r.json.extras), ['health', 'memory']);
 });
 
@@ -133,7 +133,7 @@ test('cli: text in Russian and English names sections, findings and checks', asy
   assert.match(a.o.out, /Оформление \(5\): 100\/100/);
   assert.match(a.o.out, /Сборка и выпуск \(10\): 70\/100/);
   assert.match(a.o.out, /\[А\] installer\/App\.iss:3/);
-  assert.match(a.o.out, /не проверено - будет на этапе 3/);
+  assert.match(a.o.out, /не проверено - будет на этапе 6/);
   const b = io();
   await main([path.join(FIXTURES, 'empty'), '--lang', 'en'], b.io, { PROJECTSCORE_DATA: root });
   assert.match(b.o.out, /Docs \(5\): 55\/100/);
@@ -195,4 +195,55 @@ test('cli: arguments are parsed', () => {
 
 test('report: not a folder', () => {
   assert.throws(() => scoreProject(path.join(root, 'none')), (e) => e.code === 'ENOTDIR');
+});
+
+test('server: a deep run is a job - queued, done with a report; cancel; source of a project file', async () => {
+  const json = { 'Content-Type': 'application/json' };
+  const dir = path.join(FIXTURES, 'good');
+  const r = await request(port, { method: 'POST', url: '/api/deep', headers: json, body: JSON.stringify({ path: dir }) });
+  assert.strictEqual(r.status, 202);
+  let job;
+  for (let i = 0; i < 100; i++) {
+    job = (await request(port, { url: `/api/jobs/${r.json.id}` })).json;
+    if (job.status === 'done' || job.status === 'failed') break;
+    await new Promise((ok) => setTimeout(ok, 100));
+  }
+  assert.strictEqual(job.status, 'done', job.error);
+  assert.strictEqual(job.result.tool, 'ProjectScore');
+  assert.ok(job.steps.length >= 1);
+  assert.strictEqual((await request(port, { url: '/api/jobs/j99999' })).status, 404);
+  assert.strictEqual((await request(port, { method: 'POST', url: '/api/deep', headers: json, body: JSON.stringify({ path: path.join(root, 'none') }) })).status, 404);
+  const c = await request(port, { method: 'POST', url: `/api/jobs/${r.json.id}/cancel`, headers: json, body: '{}' });
+  assert.deepStrictEqual(c.json, { cancelled: false }, 'a finished job cannot be cancelled');
+  const list = await request(port, { url: '/api/jobs' });
+  assert.ok(list.json.some((j) => j.id === r.json.id && j.result === undefined));
+  const src = await request(port, { url: `/api/source?path=${encodeURIComponent(dir)}&file=README.md` });
+  assert.strictEqual(src.status, 200);
+  assert.match(src.json.text, /^# Sample/);
+  assert.strictEqual((await request(port, { url: `/api/source?path=${encodeURIComponent(dir)}&file=${encodeURIComponent('../dash/README.md')}` })).status, 403);
+  assert.strictEqual((await request(port, { url: `/api/source?path=${encodeURIComponent(dir)}&file=none.md` })).status, 404);
+});
+
+test('job queue: one at a time, cancel queued and running, failures kept', async () => {
+  const { createQueue } = require('../../src/server/jobs');
+  const q = createQueue();
+  const order = [];
+  const slow = q.add('t', 'slow', ({ signal }) => new Promise((ok, no) => { order.push('slow'); signal.addEventListener('abort', () => no(new Error('aborted'))); }));
+  const second = q.add('t', 'second', async () => { order.push('second'); return 2; });
+  const bad = q.add('t', 'bad', async () => { throw new Error('boom'); });
+  await new Promise((ok) => setTimeout(ok, 20));
+  assert.deepStrictEqual(order, ['slow'], 'the second waits for the first');
+  assert.strictEqual(q.cancel(slow.id), true);
+  for (let i = 0; i < 50 && !q.idle(); i++) await new Promise((ok) => setTimeout(ok, 10));
+  assert.strictEqual(q.get(slow.id).status, 'cancelled');
+  assert.strictEqual(q.get(second.id).status, 'done');
+  assert.strictEqual(q.get(second.id).result, 2);
+  assert.strictEqual(q.get(bad.id).status, 'failed');
+  assert.strictEqual(q.get(bad.id).error, 'boom');
+  const third = q.add('t', 'later', ({ signal }) => new Promise((ok) => signal.addEventListener('abort', ok)));
+  const queued = q.add('t', 'queued', async () => 1);
+  assert.strictEqual(q.cancel(queued.id), true);
+  assert.strictEqual(q.get(queued.id).status, 'cancelled');
+  q.cancel(third.id);
+  assert.strictEqual(q.cancel('nope'), false);
 });

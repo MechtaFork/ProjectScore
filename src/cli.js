@@ -31,6 +31,8 @@ function parseArgs(argv) {
     if (a === '--json') out.json = true;
     else if (a === '--open') out.open = true;
     else if (a === '--quick') out.quick = true;
+    else if (a === '--deep') out.deep = true;
+    else if (a === '--flaky' || a === '--probe' || a === '--mutants' || a === '--full') { out.deep = true; out[a.slice(2)] = true; }
     else if (a === '--lang') out.lang = argv[++i] === 'en' ? 'en' : 'ru';
     else if (a === '--port') out.port = Number(argv[++i]);
     else if (a === '--help' || a === '-h') out.help = true;
@@ -75,7 +77,7 @@ function text(report, lang) {
   return out.join('\n');
 }
 
-const USAGE = 'usage: projectscore <folder> [--json] [--lang en] [--quick] | projectscore serve [--port N] [--open]';
+const USAGE = 'usage: projectscore <folder> [--json] [--lang en] [--quick] [--deep [--flaky] [--probe] [--mutants] [--full]] | projectscore serve [--port N] [--open]';
 
 // io: { out(str), err(str) } - для тестов; serve возвращает сервер.
 async function main(argv, io = { out: (s) => process.stdout.write(s), err: (s) => process.stderr.write(s) }, env = process.env) {
@@ -111,7 +113,14 @@ async function main(argv, io = { out: (s) => process.stdout.write(s), err: (s) =
   const dir = path.resolve(args._[0]);
   let report;
   try {
-    report = scoreProject(dir, Object.assign({}, settings, { quick: !!args.quick }));
+    report = args.deep
+      ? await require('./core/deep').deepScore(dir, Object.assign({}, settings, {
+        quick: !!args.quick,
+        parts: { tests: true, flaky: !!args.flaky, probe: !!args.probe, mutants: !!args.mutants, full: !!args.full },
+        onProgress: (step) => io.err(`... ${step}
+`),
+      }))
+      : scoreProject(dir, Object.assign({}, settings, { quick: !!args.quick }));
   } catch (e) {
     io.err(`${e.message}\n`);
     return { code: 2 };

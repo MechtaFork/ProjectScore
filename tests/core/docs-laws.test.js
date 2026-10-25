@@ -166,3 +166,25 @@ test('analyze refuses a missing folder', () => {
 test('semver tags: v-prefixed and plain, others dropped', () => {
   assert.deepStrictEqual(docs.semverTags(['v1.2.3', '2.0', 'release', 'v1.2.3-beta']), ['1.2.3', '2.0']);
 });
+
+// Находка 25.10 (сборник PythonAiGames): версии копий игр в games/*/version.py - не версии
+// сборника и в его CHANGELOG не нужны; своя версия сборника - нужна.
+test('collection: versions of nested game copies are not asked for in the CHANGELOG', () => {
+  const d = tmpDir();
+  try {
+    writeFiles(d, {
+      'README.md': '# Games\n', 'LICENSE': 'MIT',
+      'CHANGELOG.md': '# Changelog\n\n## 0.3.0\n\n- shell\n',
+      'shell/version.py': '__version__ = "0.3.0"\n',
+      'games/snake/version.py': '__version__ = "2.0.0"\n',
+      'games/tictactoe/app/version.py': 'VERSION = "1.4.1"\n',
+      'vendor/lib/version.py': '__version__ = "9.9.9"\n',
+      'games/pong/package.json': '{"name":"pong","version":"3.0.0"}\n',
+      'shell/plugins/extra/version.py': '__version__ = "5.0.0"\n',
+    });
+    const cl = (r) => r.findings.filter((f) => f.rule === 'docs.changelog.version').map((f) => f.params.version);
+    assert.deepStrictEqual(cl(docs.analyze(d, {})), []);
+    writeFiles(d, { 'CHANGELOG.md': '# Changelog\n\n## 0.2.0\n\n- old\n' });
+    assert.deepStrictEqual(cl(docs.analyze(d, {})), ['0.3.0']);
+  } finally { rm(d); }
+});
