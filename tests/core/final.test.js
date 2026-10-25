@@ -1,0 +1,277 @@
+'use strict';
+// Законы этапа 9: сильные и слабые стороны, история, отчёт файлом, рейтинг «все мои»,
+// ввод ссылкой и ZIP (с подтверждением запуска), доступ с телефона (правило брандмауэра в
+// тестах НИКОГДА не ставится - подделка), галочки скилла project-cycle.
+
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const http = require('http');
+const { spawnSync } = require('child_process');
+const fc = require('fast-check');
+const { scoreProject } = require('../../src/core/report');
+const summary = require('../../src/core/summary');
+const history = require('../../src/core/history');
+const exporter = require('../../src/core/export');
+const rating = require('../../src/core/rating');
+const importer = require('../../src/core/importer');
+const lan = require('../../src/core/lan');
+const { start } = require('../../src/server/server');
+const { QUIET, FIXTURES, fixtureRepo, tmpDir, rm, writeFiles, git } = require('./helpers');
+
+function request(port, { method = 'GET', url = '/', headers = {}, body = null, host } = {}) {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, method, path: url, headers: Object.assign({ Host: host || `127.0.0.1:${port}` }, headers) }, (res) => {
+      const parts = [];
+      res.on('data', (c) => parts.push(c));
+      res.on('end', () => {
+        const text = Buffer.concat(parts).toString('utf8');
+        let json = null;
+        try { json = JSON.parse(text); } catch { json = null; }
+        resolve({ status: res.statusCode, json, text });
+      });
+    });
+    req.on('error', reject);
+    if (body !== null) req.write(body);
+    req.end();
+  });
+}
+
+const json = { 'Content-Type': 'application/json' };
+async function waitJob(port, id) {
+  for (let i = 0; i < 300; i++) {
+    const j = (await request(port, { url: `/api/jobs/${id}` })).json;
+    if (['done', 'failed', 'cancelled'].includes(j.status)) return j;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('job timeout');
+}
+
+test('summary: strengths from high sections, weaknesses from A and B findings, points lost add up', () => {
+  const rep = scoreProject(path.join(FIXTURES, 'version-mismatch'), { ...QUIET });
+  const s = rep.summary;
+  assert.ok(s.weaknesses.length >= 1 && s.weaknesses.length <= 5);
+  assert.ok(s.weaknesses.every((w) => w.level === 'A' || w.level === 'B' || s.weaknesses.length <= 3));
+  assert.strictEqual(s.weaknesses[0].level, 'A');
+  assert.ok(s.strengths.every((x) => x.score >= 85) && s.strengths.length <= 5);
+  for (const l of s.lost) {
+    const sec = rep.sections.find((x) => x.id === l.section);
+    assert.strictEqual(100 - Math.min(100, l.total), sec.score, `${l.section}: score = 100 - lost`);
+  }
+});
+
+test('law: weaknesses never repeat a rule and never outnumber five', () => {
+  fc.assert(fc.property(fc.array(fc.record({ level: fc.constantFrom('A', 'B', 'V'), rule: fc.constantFrom('r1', 'r2', 'r3', 'r4', 'r5', 'r6', 'r7') }), { maxLength: 30 }), (fs2) => {
+    const rep = { sections: [{ id: 'code', score: 50, weight: 20, checks: [], lost: {}, findings: fs2.map((f) => ({ level: f.level, rule: f.rule, text: { ru: { title: f.rule }, en: { title: f.rule } } })) }] };
+    const w = summary.weaknesses(rep);
+    assert.ok(w.length <= 5);
+    assert.strictEqual(new Set(w.map((x) => x.rule)).size, w.length);
+  }), { numRuns: 100, seed: 41 });
+});
+
+test('history: every score is appended, broken lines skipped, slug stable per path', () => {
+  const data = tmpDir('ps-hist-');
+  try {
+    const opts = { dataDir: data };
+    const a = scoreProject(path.join(FIXTURES, 'good'), { ...QUIET });
+    history.save(a, opts);
+    history.save(Object.assign({}, a, { date: '2026-10-26T00:00:00.000Z' }), opts);
+    const file = path.join(data, 'history', `${history.slug(a.project.path)}.jsonl`);
+    fs.appendFileSync(file, '{broken\n');
+    const list = history.load(a.project.path, opts);
+    assert.strictEqual(list.length, 2);
+    assert.strictEqual(list[0].overall, a.overall.score);
+    assert.strictEqual(list[0].version, '1.2.0');
+    assert.deepStrictEqual(Object.keys(list[0].sections).sort(), a.sections.map((s) => s.id).sort());
+    assert.strictEqual(history.slug(a.project.path), history.slug(a.project.path.toUpperCase()));
+    assert.deepStrictEqual(history.load(path.join(data, 'none'), opts), []);
+  } finally { rm(data); }
+});
+
+test('report file: Markdown and HTML in the reports folder, both languages, escaped, no scripts', () => {
+  const data = tmpDir('ps-exp-');
+  try {
+    const rep = scoreProject(path.join(FIXTURES, 'version-mismatch'), { ...QUIET });
+    rep.project.name = 'Name <script>';
+    const ru = exporter.save(rep, { dataDir: data, lang: 'ru' });
+    const en = exporter.save(rep, { dataDir: data, lang: 'en' });
+    for (const f of [ru.md, ru.html, en.md, en.html]) assert.ok(f.startsWith(path.join(data, 'reports')) && fs.existsSync(f));
+    const md = fs.readFileSync(ru.md, 'utf8');
+    assert.match(md, /Общий балл/);
+    assert.match(md, /Версия в установщике 1\.2\.0/);
+    const html = fs.readFileSync(en.html, 'utf8');
+    assert.match(html, /Overall/);
+    assert.ok(!/<script/i.test(html), 'no scripts and the name is escaped');
+    assert.match(html, /Name &lt;script&gt;/);
+  } finally { rm(data); }
+});
+
+test('rating: every project once, languages, cancel stops; last rating is saved', async () => {
+  const root = tmpDir('ps-rate-');
+  const data = tmpDir('ps-rate-data-');
+  try {
+    const projects = path.join(root, 'Projects');
+    fixtureRepo('good', [], path.join(projects, 'Apps', 'A'));
+    fixtureRepo('dash', [], path.join(projects, 'Apps', 'B'));
+    writeFiles(path.join(projects, 'Apps', 'B'), { 'src/x.py': 'def f():\n    return 1\n' });
+    git(path.join(projects, 'Apps', 'B'), 'add', '-A');
+    git(path.join(projects, 'Apps', 'B'), 'commit', '-qm', 'code');
+    const settings = { ...QUIET, projectsRoot: projects, owners: [], skip: [], dataDir: data };
+    const steps = [];
+    const r = await rating.rateAll(settings, { progress: (s, x) => steps.push(x.i) });
+    assert.deepStrictEqual(r.rows.map((x) => x.name).sort(), ['A', 'B']);
+    assert.deepStrictEqual(steps, [1, 2]);
+    assert.deepStrictEqual(r.rows.find((x) => x.name === 'B').langs, ['Python']);
+    assert.strictEqual(rating.lastRating(settings).rows.length, 2);
+    assert.strictEqual(history.load(path.join(projects, 'Apps', 'A'), settings).length, 1);
+    const ac = new AbortController();
+    ac.abort();
+    const c = await rating.rateAll(settings, { signal: ac.signal });
+    assert.strictEqual(c.cancelled, true);
+    assert.strictEqual(c.rows.length, 0);
+    const bad = await rating.rateAll(settings, { score: () => { throw new Error('boom'); }, saveHistory: false });
+    assert.strictEqual(bad.errors.length, 2);
+  } finally { rm(root); rm(data); }
+});
+
+test('import by link: only http(s) and ssh, file:// and options refused; clone goes to a temp folder', async () => {
+  for (const u of ['file:///c/x', '-upload-pack=evil', 'ext::sh -c x', 'C:\\repo']) {
+    await assert.rejects(importer.cloneRepo(u, {}), (e) => e.code === 'EBADURL');
+  }
+  const imports = tmpDir('ps-imp-');
+  try {
+    let seen = null;
+    const fake = async (cmd, args) => { seen = args; fs.mkdirSync(args[args.length - 1], { recursive: true }); return { code: 0 }; };
+    const dir = await importer.cloneRepo('https://example.invalid/me/Repo.git', { importsDir: imports, runAsync: fake });
+    assert.ok(dir.startsWith(imports) && path.basename(dir) === 'Repo');
+    assert.ok(seen.includes('protocol.file.allow=never') && seen.includes('--depth') && seen.includes('--'));
+    await assert.rejects(importer.cloneRepo('https://example.invalid/me/Repo.git', { importsDir: imports, runAsync: async () => ({ code: 128, stderr: 'fatal: no' }) }), (e) => e.code === 'ECLONE');
+  } finally { rm(imports); }
+});
+
+test('import ZIP: a real archive is unpacked into a temp folder; not a zip - refused', async () => {
+  const src = tmpDir('ps-zip-src-');
+  const imports = tmpDir('ps-zip-');
+  try {
+    writeFiles(src, { 'MyApp/README.md': '# My app\n', 'MyApp/main.py': 'print(1)\n' });
+    const zip = path.join(src, 'MyApp.zip');
+    const r = spawnSync(importer.tarExe(), ['-a', '-c', '-f', zip, '-C', src, 'MyApp'], { windowsHide: true });
+    assert.strictEqual(r.status, 0, String(r.stderr));
+    const dir = await importer.extractZip(fs.readFileSync(zip), 'MyApp.zip', { importsDir: imports });
+    assert.strictEqual(path.basename(dir), 'MyApp', 'a single top folder is the project');
+    assert.ok(fs.existsSync(path.join(dir, 'main.py')));
+    assert.ok(importer.insideAll(path.dirname(dir)));
+    await assert.rejects(importer.extractZip(Buffer.from('not a zip'), 'x.zip', { importsDir: imports }), (e) => e.code === 'ENOTZIP');
+  } finally { rm(src); rm(imports); }
+});
+
+test('phone access: firewall command shape; the rule is never added in tests (fake run)', () => {
+  const [cmd, args] = lan.firewallCommand('open', 4777);
+  assert.strictEqual(cmd, 'powershell');
+  assert.match(args.join(' '), /Start-Process -FilePath netsh -ArgumentList 'advfirewall firewall add rule name=ProjectScore dir=in action=allow protocol=TCP localport=4777 profile=private' -Verb RunAs/);
+  assert.match(lan.firewallCommand('close', 4777)[1].join(' '), /delete rule name=ProjectScore/);
+  assert.throws(() => lan.firewallCommand('open', 70000));
+  const calls = [];
+  assert.strictEqual(lan.firewall('open', 4777, { run: (c, a) => { calls.push(a.join(' ')); return { code: 0 }; } }).ok, true);
+  assert.strictEqual(calls.length, 1);
+  assert.strictEqual(lan.lanAddress({ eth: [{ family: 'IPv4', internal: false, address: '10.0.0.7' }], lo: [{ family: 'IPv4', internal: true, address: '127.0.0.1' }] }), '10.0.0.7');
+  assert.strictEqual(lan.lanAddress({ x: [{ family: 'IPv4', internal: false, address: '8.8.8.8' }] }), null);
+  assert.ok(lan.newKey().length >= 16);
+  const d = tmpDir();
+  try {
+    fs.writeFileSync(path.join(d, 'settings.json'), '{"port": 5000}');
+    lan.saveSettings({ lan: true }, { dir: d });
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(d, 'settings.json'), 'utf8')), { port: 5000, lan: true });
+  } finally { rm(d); }
+});
+
+test('server: history, export, report file, rating job, ZIP import needs a confirm to run tests, phone access with a key', async () => {
+  const root = tmpDir('ps-srv9-');
+  const data = tmpDir('ps-srv9-data-');
+  const fw = [];
+  const settings = { ...QUIET, port: 0, projectsRoot: path.join(root, 'Projects'), owners: [], skip: [], dataDir: data, importsDir: path.join(root, 'imports'), lanHost: '127.0.0.2', lanRun: (c, a) => { fw.push(a.join(' ')); return { code: 0 }; } };
+  fixtureRepo('good', [], path.join(root, 'Projects', 'Apps', 'Good'));
+  const server = await start(settings);
+  const port = server.address().port;
+  try {
+    const dir = path.join(root, 'Projects', 'Apps', 'Good');
+    assert.strictEqual((await request(port, { method: 'POST', url: '/api/export', headers: json, body: JSON.stringify({ path: dir }) })).status, 404, 'score first');
+    await request(port, { method: 'POST', url: '/api/score', headers: json, body: JSON.stringify({ path: dir }) });
+    const h = await request(port, { url: `/api/history?path=${encodeURIComponent(dir)}` });
+    assert.strictEqual(h.json.length, 1);
+    assert.strictEqual((await request(port, { url: '/api/history' })).status, 400);
+    const ex = await request(port, { method: 'POST', url: '/api/export', headers: json, body: JSON.stringify({ path: dir, lang: 'en' }) });
+    assert.strictEqual(ex.status, 200);
+    const f = await request(port, { url: `/api/report-file?file=${encodeURIComponent(ex.json.html)}` });
+    assert.match(f.text, /ProjectScore report/);
+    assert.strictEqual((await request(port, { url: `/api/report-file?file=${encodeURIComponent(path.join(dir, 'README.md'))}` })).status, 403);
+    const rj = await request(port, { method: 'POST', url: '/api/rate-all', headers: json, body: '{}' });
+    const done = await waitJob(port, rj.json.id);
+    assert.strictEqual(done.result.rows.length, 1);
+    assert.strictEqual((await request(port, { url: '/api/rating' })).json.rows.length, 1);
+    // ZIP: распаковка, оценка можно, прогон тестов - только с confirm.
+    const src = tmpDir('ps-srv9-zip-');
+    writeFiles(src, { 'Z/main.py': 'print(1)\n' });
+    spawnSync(importer.tarExe(), ['-a', '-c', '-f', path.join(src, 'Z.zip'), '-C', src, 'Z'], { windowsHide: true });
+    const up = await request(port, { method: 'POST', url: '/api/import-zip?name=Z.zip', headers: { 'Content-Type': 'application/zip' }, body: fs.readFileSync(path.join(src, 'Z.zip')) });
+    assert.strictEqual(up.status, 200);
+    assert.strictEqual(up.json.untrusted, true);
+    assert.strictEqual((await request(port, { method: 'POST', url: '/api/import-zip', headers: { 'Content-Type': 'application/zip' }, body: 'nope' })).status, 400);
+    assert.strictEqual((await request(port, { method: 'POST', url: '/api/import-zip', headers: json, body: '{}' })).status, 415);
+    const noConfirm = await request(port, { method: 'POST', url: '/api/deep', headers: json, body: JSON.stringify({ path: up.json.path }) });
+    assert.strictEqual(noConfirm.status, 409);
+    const yes = await request(port, { method: 'POST', url: '/api/deep', headers: json, body: JSON.stringify({ path: up.json.path, confirm: true, parts: { tests: false } }) });
+    assert.strictEqual(yes.status, 202);
+    await waitJob(port, yes.json.id);
+    rm(src);
+    assert.strictEqual((await request(port, { method: 'POST', url: '/api/import', headers: json, body: '{"url":"file:///x"}' })).status, 400);
+    // Телефон: правило (подделка), второй адрес, ключ обязателен.
+    const on = await request(port, { method: 'POST', url: '/api/lan', headers: json, body: '{"enable":true}' });
+    assert.strictEqual(on.status, 200, JSON.stringify(on.json));
+    assert.match(fw[0], /add rule/);
+    const key = on.json.url.split('key=')[1];
+    const st = (await request(port, { url: '/api/state' })).json;
+    assert.strictEqual(st.lan.enabled, true);
+    const lanHost = `127.0.0.2:${port}`;
+    const viaLan = (url, headers = {}) => new Promise((resolve) => {
+      const req = http.request({ host: '127.0.0.2', port, path: url, headers: Object.assign({ Host: lanHost }, headers) }, (res) => { res.resume(); resolve(res.statusCode); });
+      req.on('error', () => resolve(-1));
+      req.end();
+    });
+    assert.strictEqual(await viaLan('/api/state'), 401, 'no key');
+    assert.strictEqual(await viaLan('/api/state', { 'X-PS-Key': key }), 200);
+    assert.strictEqual(await viaLan(`/api/projects?key=${key}`), 200);
+    assert.strictEqual(await viaLan('/'), 200, 'the page itself loads, the key comes from the link');
+    const off = await request(port, { method: 'POST', url: '/api/lan', headers: json, body: '{"enable":false}' });
+    assert.strictEqual(off.json.closed, true);
+    assert.match(fw[1], /delete rule/);
+    assert.strictEqual((await request(port, { url: '/api/state' })).json.lan.enabled, false);
+  } finally {
+    await new Promise((r) => server.close(r));
+    rm(root); rm(data);
+  }
+});
+
+test('project-cycle checklist: laws, coverage report, CI threshold, invisible windows, README version', () => {
+  const d = tmpDir('ps-cycle-');
+  try {
+    writeFiles(d, {
+      'package.json': '{"name":"x","version":"2.0.0","scripts":{"test:cov":"c8 --branches 90"}}',
+      'README.md': '# X 2.0.0\n', 'CHANGELOG.md': '# Changelog\n\n## 2.0.0\n',
+      '.gitea/workflows/ci.yml': 'run: npm run test:cov\n',
+      'coverage/coverage-summary.json': '{}',
+      'tests/a.test.js': "const fc = require('fast-check');\ntest('law', () => { fc.assert(fc.property(fc.nat(), () => true)); });\ntest('broken settings file does not crash', () => { assert.ok(1); });\nfor (let i = 0; i < 20; i++) { start(); }\n",
+      'index.html': '<html><body>x</body></html>',
+      'playwright.config.js': 'module.exports = { use: { headless: true } };',
+    });
+    const rep = scoreProject(d, { ...QUIET });
+    const st = (id) => rep.extras.cycle.checks.find((c) => c.id === id).status;
+    for (const id of ['cLaws', 'cCoverageReport', 'cCiThreshold', 'cLaunches', 'cBrokenSettings', 'cInvisible', 'cReadme', 'cChangelog']) assert.strictEqual(st(id), 'ok', id);
+    assert.strictEqual(st('cCore90'), 'skip');
+    writeFiles(d, { 'README.md': '# X 1.0.0\n', 'playwright.config.js': 'use: { headless: false }' });
+    const r2 = scoreProject(d, { ...QUIET });
+    assert.strictEqual(r2.extras.cycle.checks.find((c) => c.id === 'cReadme').status, 'fail');
+    assert.strictEqual(r2.extras.cycle.checks.find((c) => c.id === 'cInvisible').status, 'fail');
+  } finally { rm(d); }
+});

@@ -16,6 +16,9 @@ const tests = require('./analyzers/tests');
 const code = require('./analyzers/code');
 const look = require('./analyzers/look');
 const speed = require('./analyzers/speed');
+const cycle = require('./analyzers/cycle');
+const { summarize } = require('./summary');
+const { projectVersion } = require('./history');
 const pkg = require('../../package.json');
 
 const ANALYZERS = { tests: tests.analyze, code: code.analyze, look: look.analyze, speed: speed.analyze, docs: docs.analyze, security: security.analyze, build: build.analyze };
@@ -33,11 +36,13 @@ function scoreProject(dir, opts = {}) {
   const sections = SECTIONS.map((s) => (ANALYZERS[s.id] ? ANALYZERS[s.id](root, o) : notChecked(s.id, s.weight, s.stage)));
   const extras = health.analyze(root, o);
   const findings = sections.flatMap((s) => s.findings.map((f) => Object.assign({ section: s.id }, f)));
-  return {
+  const report = {
     tool: 'ProjectScore',
     version: pkg.version,
     project: { path: root, name: path.basename(root) },
+    projectVersion: projectVersion(root),
     date: (opts.now || new Date()).toISOString(),
+    deep: !!opts.deep,
     overall: overall(sections),
     counts: {
       A: findings.filter((f) => f.level === 'A').length,
@@ -47,6 +52,10 @@ function scoreProject(dir, opts = {}) {
     sections,
     extras,
   };
+  // Требования скилла project-cycle галочками и итог словами (этап 9).
+  report.extras.cycle = cycle.analyze(root, report, o);
+  report.summary = summarize(report);
+  return report;
 }
 
 module.exports = { scoreProject, ANALYZERS };

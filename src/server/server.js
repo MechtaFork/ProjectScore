@@ -1,11 +1,21 @@
 'use strict';
 // Локальный сервер: страница из web/ и API.
-//   GET  /api/state      версия, папка проектов, проблема с настройками
-//   GET  /api/projects   список проектов
-//   POST /api/score      {"path": "..."} -> оценка
-// Слушает только 127.0.0.1. Чужие сайты в браузере не могут дёргать API: заголовок Host
-// должен быть нашим (защита от DNS rebinding), POST - только JSON и только со своей
-// страницы (Origin), а JSON-запрос с чужого сайта браузер без разрешения не отправит.
+//   GET  /api/state            версия, папка проектов, проблема с настройками, доступ с телефона
+//   GET  /api/projects         список проектов
+//   POST /api/score            {"path"} -> оценка (сохраняется в историю)
+//   POST /api/deep             {"path", "parts", "confirm"} -> задача: тесты, вид, скорость
+//   GET  /api/jobs[/id]        задачи; POST /api/jobs/<id>/cancel - отмена
+//   GET  /api/history?path=    история оценок проекта
+//   POST /api/rate-all         рейтинг «все мои» задачей; GET /api/rating - последний
+//   POST /api/export           {"path", "lang"} -> отчёт Markdown и HTML в папку отчётов
+//   GET  /api/report-file      файл отчёта (только из папки отчётов)
+//   POST /api/import           {"url"} -> git clone во временную папку (задача)
+//   POST /api/import-zip       тело - ZIP -> распаковка во временную папку
+//   POST /api/lan              {"enable"} -> доступ с телефона (только с самого ПК)
+//   GET  /api/source, /api/shot  файл проекта для карты покрытия, снимок вида
+// По умолчанию слушает только 127.0.0.1. Чужие сайты не могут дёргать API: Host должен быть
+// нашим (защита от DNS rebinding), POST - только JSON со своей страницы (Origin). С телефона
+// (по кнопке) API отвечает только с ключом из ссылки, которую показывает страница на ПК.
 
 const fs = require('fs');
 const http = require('http');
@@ -16,11 +26,17 @@ const { deepScore } = require('../core/deep');
 const { readText } = require('../core/files');
 const { createQueue } = require('./jobs');
 const { dataDir } = require('../core/settings');
+const history = require('../core/history');
+const exporter = require('../core/export');
+const rating = require('../core/rating');
+const importer = require('../core/importer');
+const lan = require('../core/lan');
 const pkg = require('../../package.json');
 
 const WEB = path.resolve(__dirname, '..', '..', 'web');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.md': 'text/markdown; charset=utf-8' };
 const MAX_BODY = 64 * 1024;
+const MAX_ZIP = 300 * 1024 * 1024;
 
 function send(res, status, body, type = 'application/json; charset=utf-8') {
   const data = typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body);
@@ -28,22 +44,28 @@ function send(res, status, body, type = 'application/json; charset=utf-8') {
   res.end(data);
 }
 
-function allowedHosts(port) {
-  return new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
+function allowedHosts(port, lanHost) {
+  const s = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
+  if (lanHost) s.add(`${lanHost}:${port}`);
+  return s;
 }
 
-function readBody(req) {
+function readRaw(req, limit) {
   return new Promise((resolve, reject) => {
     let size = 0;
     const parts = [];
     req.on('data', (c) => {
       size += c.length;
-      if (size > MAX_BODY) { reject(Object.assign(new Error('too large'), { status: 413 })); req.destroy(); return; }
+      if (size > limit) { reject(Object.assign(new Error('too large'), { status: 413 })); req.destroy(); return; }
       parts.push(c);
     });
-    req.on('end', () => resolve(Buffer.concat(parts).toString('utf8')));
+    req.on('end', () => resolve(Buffer.concat(parts)));
     req.on('error', reject);
   });
+}
+
+async function readBody(req) {
+  return (await readRaw(req, MAX_BODY)).toString('utf8');
 }
 
 function serveStatic(res, urlPath) {
@@ -59,11 +81,17 @@ function isDir(p) {
   try { return fs.statSync(p).isDirectory(); } catch { return false; }
 }
 
+// POST - только со своей страницы.
+function sameOrigin(req, res, hosts) {
+  if (req.method !== 'POST') { send(res, 405, { error: 'POST only' }); return false; }
+  const origin = req.headers.origin;
+  if (origin && !hosts.has(origin.replace(/^https?:\/\//i, '').toLowerCase())) { send(res, 403, { error: 'bad origin' }); return false; }
+  return true;
+}
+
 // POST только JSON и только со своей страницы. Возвращает тело или null (ответ уже отправлен).
 async function postJson(req, res, hosts, needPath = true) {
-  if (req.method !== 'POST') { send(res, 405, { error: 'POST only' }); return null; }
-  const origin = req.headers.origin;
-  if (origin && !hosts.has(origin.replace(/^https?:\/\//i, '').toLowerCase())) { send(res, 403, { error: 'bad origin' }); return null; }
+  if (!sameOrigin(req, res, hosts)) return null;
   if (!/^application\/json\b/i.test(String(req.headers['content-type'] || ''))) { send(res, 415, { error: 'json only' }); return null; }
   let body;
   try { body = JSON.parse(await readBody(req)); } catch (e) { send(res, e.status || 400, { error: 'bad json' }); return null; }
@@ -72,38 +100,60 @@ async function postJson(req, res, hosts, needPath = true) {
   return body;
 }
 
-function handler(settings, getPort, queue = createQueue()) {
+function keyOf(req, url) {
+  return req.headers['x-ps-key'] || url.searchParams.get('key') || null;
+}
+
+// state: { lan: { host, key, server }, main } - общее для сервера и обработчика.
+function handler(settings, getPort, queue = createQueue(), state = { lan: null }) {
+  const reports = new Map();
+  const untrusted = new Set();
+  const keepHistory = settings.history !== false;
+  const remember = (rep) => {
+    reports.set(rep.project.path.toLowerCase(), rep);
+    if (keepHistory) { try { history.save(rep, settings); } catch { /* история не главное */ } }
+    return rep;
+  };
   return async (req, res) => {
-    const hosts = allowedHosts(getPort());
-    if (!hosts.has(String(req.headers.host || '').toLowerCase())) return send(res, 403, { error: 'bad host' });
+    const lanHost = state.lan ? state.lan.host : null;
+    const hosts = allowedHosts(getPort(), lanHost);
+    const host = String(req.headers.host || '').toLowerCase();
+    if (!hosts.has(host)) return send(res, 403, { error: 'bad host' });
     let url;
     try { url = new URL(req.url, 'http://127.0.0.1'); } catch { return send(res, 400, { error: 'bad url' }); }
+    const fromLan = !!lanHost && host.startsWith(`${lanHost}:`);
+    if (fromLan && url.pathname.startsWith('/api/') && keyOf(req, url) !== state.lan.key) return send(res, 401, { error: 'key required' });
     try {
       if (req.method === 'GET' && url.pathname === '/api/state') {
-        return send(res, 200, { version: pkg.version, projectsRoot: settings.projectsRoot, problem: settings.problem || null });
+        const l = state.lan;
+        return send(res, 200, {
+          version: pkg.version, projectsRoot: settings.projectsRoot, problem: settings.problem || null,
+          lan: l ? { enabled: true, url: fromLan ? null : `http://${l.host}:${getPort()}/?key=${l.key}` } : { enabled: false },
+          fromLan,
+        });
       }
-      if (req.method === 'GET' && url.pathname === '/api/projects') {
-        return send(res, 200, listProjects(settings));
-      }
+      if (req.method === 'GET' && url.pathname === '/api/projects') return send(res, 200, listProjects(settings));
       if (url.pathname === '/api/score') {
         const body = await postJson(req, res, hosts);
         if (!body) return null;
         try {
-          return send(res, 200, scoreProject(body.path.trim(), Object.assign({}, settings, { quick: !!body.quick })));
+          return send(res, 200, remember(scoreProject(body.path.trim(), Object.assign({}, settings, { quick: !!body.quick }))));
         } catch (e) {
           if (e.code === 'ENOTDIR') return send(res, 404, { error: 'not a folder', path: body.path });
           throw e;
         }
       }
-      // Долгий прогон (тесты проекта) - задачей в очереди; страница спрашивает её состояние.
+      // Долгий прогон - задачей в очереди; страница спрашивает её состояние.
       if (url.pathname === '/api/deep') {
         const body = await postJson(req, res, hosts);
         if (!body) return null;
         const dir = path.resolve(body.path.trim());
         if (!isDir(dir)) return send(res, 404, { error: 'not a folder', path: body.path });
+        // Код по ссылке или из ZIP запускается только после подтверждения кнопкой.
+        if (untrusted.has(dir.toLowerCase()) && body.confirm !== true) return send(res, 409, { error: 'confirm required', untrusted: true });
         const p = body.parts && typeof body.parts === 'object' ? body.parts : {};
         const parts = { tests: p.tests !== false, flaky: !!p.flaky, probe: !!p.probe, mutants: !!p.mutants, full: !!p.full, look: !!p.look, speed: !!p.speed };
-        const job = queue.add('deep', path.basename(dir), ({ signal, progress }) => deepScore(dir, Object.assign({}, settings, { parts, signal, onProgress: progress })));
+        const job = queue.add('deep', path.basename(dir), ({ signal, progress }) => deepScore(dir, Object.assign({}, settings, { parts, signal, onProgress: progress })).then(remember));
         return send(res, 202, { id: job.id });
       }
       const jm = url.pathname.match(/^\/api\/jobs\/(j\d+)(\/cancel)?$/);
@@ -118,7 +168,67 @@ function handler(settings, getPort, queue = createQueue()) {
         if (req.method !== 'GET') return send(res, 405, { error: 'GET only' });
         return send(res, 200, queue.view(job));
       }
-      // Снимок вида из папки снимков ProjectScore (не из проекта и не откуда угодно).
+      if (req.method === 'GET' && url.pathname === '/api/jobs') return send(res, 200, queue.list());
+      if (req.method === 'GET' && url.pathname === '/api/history') {
+        const p = String(url.searchParams.get('path') || '');
+        if (!p) return send(res, 400, { error: 'path required' });
+        return send(res, 200, history.load(path.resolve(p), settings));
+      }
+      if (url.pathname === '/api/rate-all') {
+        const body = await postJson(req, res, hosts, false);
+        if (!body) return null;
+        const job = queue.add('rating', 'rating', ({ signal, progress }) => rating.rateAll(settings, { signal, progress, saveHistory: keepHistory }));
+        return send(res, 202, { id: job.id });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/rating') return send(res, 200, rating.lastRating(settings) || { rows: [] });
+      if (url.pathname === '/api/export') {
+        const body = await postJson(req, res, hosts);
+        if (!body) return null;
+        const rep = reports.get(path.resolve(body.path.trim()).toLowerCase());
+        if (!rep) return send(res, 404, { error: 'score the project first' });
+        return send(res, 200, exporter.save(rep, Object.assign({}, settings, { lang: body.lang === 'en' ? 'en' : 'ru' })));
+      }
+      if (req.method === 'GET' && url.pathname === '/api/report-file') {
+        const dir = path.resolve(settings.dataDir || dataDir(), 'reports');
+        const file = path.resolve(String(url.searchParams.get('file') || ''));
+        if (!file.startsWith(dir + path.sep) || !/\.(md|html)$/i.test(file)) return send(res, 403, { error: 'not a report' });
+        let data;
+        try { data = fs.readFileSync(file); } catch { return send(res, 404, { error: 'no such report' }); }
+        return send(res, 200, data, file.endsWith('.html') ? 'text/html; charset=utf-8' : 'text/markdown; charset=utf-8');
+      }
+      if (url.pathname === '/api/import') {
+        const body = await postJson(req, res, hosts, false);
+        if (!body) return null;
+        if (typeof body.url !== 'string' || !importer.URL_RE.test(body.url.trim())) return send(res, 400, { error: 'bad url' });
+        const job = queue.add('import', importer.nameFrom(body.url), async ({ signal, progress }) => {
+          progress('import.clone');
+          const dir = await importer.cloneRepo(body.url.trim(), Object.assign({}, settings, { signal }));
+          untrusted.add(dir.toLowerCase());
+          return { path: dir, untrusted: true };
+        });
+        return send(res, 202, { id: job.id });
+      }
+      if (url.pathname === '/api/import-zip') {
+        if (!sameOrigin(req, res, hosts)) return null;
+        if (!/^application\/(zip|x-zip-compressed|octet-stream)\b/i.test(String(req.headers['content-type'] || ''))) return send(res, 415, { error: 'zip only' });
+        let buf;
+        try { buf = await readRaw(req, MAX_ZIP); } catch (e) { return send(res, e.status || 400, { error: 'too large' }); }
+        try {
+          const dir = await importer.extractZip(buf, String(url.searchParams.get('name') || 'archive.zip'), settings);
+          untrusted.add(dir.toLowerCase());
+          return send(res, 200, { path: dir, untrusted: true });
+        } catch (e) {
+          return send(res, 400, { error: e.code === 'ENOTZIP' ? 'not a zip' : 'unzip failed' });
+        }
+      }
+      // Доступ с телефона: включать и выключать можно только с самого ПК.
+      if (url.pathname === '/api/lan') {
+        if (fromLan) return send(res, 403, { error: 'only from the PC' });
+        const body = await postJson(req, res, hosts, false);
+        if (!body) return null;
+        const r = body.enable ? await enableLan(settings, getPort(), state) : disableLan(settings, getPort(), state);
+        return send(res, r.ok ? 200 : 500, r);
+      }
       if (req.method === 'GET' && url.pathname === '/api/shot') {
         const shots = path.resolve(settings.shotsRoot || path.join(dataDir(), 'shots'));
         const file = path.resolve(String(url.searchParams.get('file') || ''));
@@ -127,8 +237,6 @@ function handler(settings, getPort, queue = createQueue()) {
         try { data = fs.readFileSync(file); } catch { return send(res, 404, { error: 'no such shot' }); }
         return send(res, 200, data, 'image/png');
       }
-      if (req.method === 'GET' && url.pathname === '/api/jobs') return send(res, 200, queue.list());
-      // Текст файла проекта для карты покрытия: только внутри папки проекта, до 1 МБ.
       if (req.method === 'GET' && url.pathname === '/api/source') {
         const root = path.resolve(String(url.searchParams.get('path') || ''));
         const file = path.resolve(root, String(url.searchParams.get('file') || ''));
@@ -145,11 +253,39 @@ function handler(settings, getPort, queue = createQueue()) {
   };
 }
 
+// Включить доступ с телефона: правило брандмауэра (Windows спросит права администратора) и
+// второй слушатель на адресе ПК в домашней сети. settings.lanRun - подделка в тестах.
+async function enableLan(settings, port, state) {
+  if (state.lan) return { ok: true, url: `http://${state.lan.host}:${port}/?key=${state.lan.key}` };
+  const host = settings.lanHost || lan.lanAddress();
+  if (!host) return { ok: false, error: 'no home network address' };
+  const fw = lan.firewall('open', port, { run: settings.lanRun });
+  if (!fw.ok) return { ok: false, error: 'firewall rule was not added', code: fw.code };
+  const key = lan.newKey();
+  const server = await new Promise((resolve) => {
+    const s = http.createServer();
+    s.on('request', (req, res) => state.main.emit('request', req, res));
+    s.once('error', (e) => resolve({ error: e }));
+    s.listen(port, host, () => resolve(s));
+  });
+  if (server.error) { lan.firewall('close', port, { run: settings.lanRun }); return { ok: false, error: String(server.error.code || server.error.message) }; }
+  state.lan = { host, key, server };
+  return { ok: true, url: `http://${host}:${port}/?key=${key}` };
+}
+
+function disableLan(settings, port, state) {
+  const fw = lan.firewall('close', port, { run: settings.lanRun });
+  if (state.lan) { state.lan.server.close(); state.lan = null; }
+  return { ok: fw.ok, closed: true };
+}
+
 // settings: из core/settings (+ problem). Возвращает запущенный http.Server.
 function start(settings) {
   return new Promise((resolve, reject) => {
     const server = http.createServer();
-    server.on('request', handler(settings, () => server.address().port));
+    const state = { lan: null, main: server };
+    server.on('request', handler(settings, () => server.address().port, createQueue(), state));
+    server.on('close', () => { if (state.lan) { state.lan.server.close(); state.lan = null; } });
     server.once('error', reject);
     server.listen(settings.port, '127.0.0.1', () => resolve(server));
   });

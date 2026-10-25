@@ -21,6 +21,7 @@ const SECTION_NAMES = {
 const EXTRA_NAMES = {
   health: { ru: 'Здоровье репозитория', en: 'Repository health' },
   memory: { ru: 'Память проекта', en: 'Project memory' },
+  cycle: { ru: 'Требования скилла project-cycle', en: 'project-cycle skill requirements' },
 };
 const LEVEL_NAMES = { ru: { A: 'А', B: 'Б', V: 'В' }, en: { A: 'A', B: 'B', V: 'C' } };
 
@@ -63,6 +64,9 @@ function text(report, lang) {
       out.push(`        ${t(f.text).fix}`);
     }
   }
+  const sm = report.summary;
+  if (sm && sm.strengths.length) { out.push(lang === 'ru' ? '  Сильные стороны:' : '  Strengths:'); for (const x of sm.strengths) out.push(`    + ${t(x.text)}`); }
+  if (sm && sm.weaknesses.length) { out.push(lang === 'ru' ? '  Слабые стороны:' : '  Weaknesses:'); for (const x of sm.weaknesses) out.push(`    - ${t(x.text)}`); }
   for (const x of Object.values(report.extras || {})) {
     out.push(`  ${t(EXTRA_NAMES[x.id])} (${lang === 'ru' ? 'без баллов' : 'no score'})`);
     for (const c of x.checks) {
