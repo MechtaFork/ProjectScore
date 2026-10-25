@@ -72,6 +72,7 @@ function rm(dir) {
 // Настройки оценки для тестов: без сети, без npm audit, своя пустая папка памяти.
 const QUIET_MEMORY = fs.mkdtempSync(path.join(os.tmpdir(), 'ps-mem-'));
 const QUIET_SHOTS = fs.mkdtempSync(path.join(os.tmpdir(), 'ps-shots-'));
-const QUIET = Object.freeze({ network: false, audit: false, memoryRoot: QUIET_MEMORY, giteaTokenFile: null, steamDir: null, shotsRoot: QUIET_SHOTS });
+const QUIET_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'ps-data-'));
+const QUIET = Object.freeze({ network: false, audit: false, memoryRoot: QUIET_MEMORY, giteaTokenFile: null, steamDir: null, shotsRoot: QUIET_SHOTS, dataDir: QUIET_DATA });
 
 module.exports = { QUIET, FIXTURES, treeHash, tmpDir, copyDir, git, fixtureRepo, writeFiles, rm };

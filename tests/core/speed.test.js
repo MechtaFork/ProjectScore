@@ -199,3 +199,35 @@ test('deep score with "speed and memory": a Node app with its own data variable 
     assert.notStrictEqual(sec.score, null);
   } finally { rm(d); }
 });
+
+test('what to start: package __main__, broken package.json, node start with devices or without a data variable', () => {
+  const read = (files) => (f) => (files[f] === undefined ? null : files[f]);
+  let files = { 'calc/__main__.py': 'import os\nos.environ.get("CALC_HOME")\n' };
+  assert.deepStrictEqual(run.launchSpec('.', Object.keys(files), read(files)).args, ['-m', 'calc']);
+  files = { 'package.json': '{broken', 'index.html': '<html></html>' };
+  assert.strictEqual(run.launchSpec('.', Object.keys(files), read(files)).kind, 'web');
+  files = { 'package.json': '{"scripts":{"start":"node app.js"}}', 'app.js': 'const s = new SerialPort(); process.env.X_DATA;\n' };
+  assert.strictEqual(run.launchSpec('.', Object.keys(files), read(files)).note, 'device-risk');
+  files = { 'package.json': '{"scripts":{"start":"node app.js"}}', 'app.js': 'console.log(1)\n' };
+  assert.strictEqual(run.launchSpec('.', Object.keys(files), read(files)).note, 'no-temp-profile');
+  files = { 'package.json': '{"scripts":{"start":"node missing.js"}}' };
+  assert.strictEqual(run.launchSpec('.', Object.keys(files), read(files)).note, 'no-app');
+  assert.strictEqual(run.profileEnv(['tests/a.py', 'b.py'], (f) => (f === 'b.py' ? 'os.getenv("BEE_CONFIG")' : 'os.environ["NOPE_DIR"]')), 'BEE_CONFIG');
+});
+
+test('process run: cancel during the launches; garbage settings that kill the app after start', async () => {
+  const d = app('good');
+  try {
+    const ac = new AbortController();
+    const r = await run.analyze(d, { ...FAST, launches: 50, launcher, onProgress: (s, x) => { if (s === 'speed.launch' && x.i === 2) ac.abort(); }, signal: ac.signal });
+    assert.strictEqual(r.cancelled, true);
+    assert.ok(r.launches.length < 50);
+  } finally { rm(d); }
+  const e = tmpDir('ps-speed-dies-');
+  try {
+    writeFiles(e, { 'app.js': "const fs = require('fs'); const p = require('path').join(process.env.DEMO_DATA, 'cfg.ini');\nif (fs.existsSync(p) && fs.readFileSync(p, 'utf8').includes('broken')) { setTimeout(() => { throw new Error('Unhandled'); }, 50); }\nfs.writeFileSync(p, 'x=1');\nsetInterval(() => {}, 1000);\n" });
+    const r = await run.analyze(e, { ...FAST, launches: 1, launcher });
+    assert.deepStrictEqual(r.spoiled, ['cfg.ini']);
+    assert.strictEqual(r.brokenOk, false);
+  } finally { rm(e); }
+});

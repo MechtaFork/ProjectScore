@@ -72,7 +72,8 @@ test('server: score a fixture, the same as the library gives', async () => {
   assert.deepStrictEqual(r.json, JSON.parse(JSON.stringify(lib)));
   assert.strictEqual(r.json.overall.checkedWeight, 65);
   assert.strictEqual(r.json.sections.filter((s) => s.score === null).length, 3);
-  assert.deepStrictEqual(Object.keys(r.json.extras), ['health', 'memory']);
+  assert.deepStrictEqual(Object.keys(r.json.extras), ['health', 'memory', 'cycle']);
+  assert.ok(Array.isArray(r.json.summary.strengths) && Array.isArray(r.json.summary.weaknesses));
 });
 
 test('server: bad requests are refused', async () => {

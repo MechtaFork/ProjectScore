@@ -290,3 +290,36 @@ test('tests section from ready run results: not run, red without names, no core 
     assert.strictEqual(st(r, 'testsGreen').status, 'skip');
   } finally { rm(d); }
 });
+
+// Подменённый запуск Python: проверка инструментов, unittest без pytest, отмена, тайм-аут,
+// мутанты без итога - без настоящего интерпретатора.
+function fakePy(answers) {
+  return async (exe, args) => {
+    const line = args.join(' ');
+    for (const [re, out] of answers) if (re.test(line)) return typeof out === 'function' ? out() : out;
+    return { code: 0, stdout: '', stderr: '' };
+  };
+}
+
+test('python run with a fake interpreter: no python, unittest only, cancel, timeout, unreadable mutants', async () => {
+  const d = tmpDir('ps-pyfake-');
+  try {
+    writeFiles(d, { 'tests/test_a.py': 'def test_a():\n    assert True\n', 'tools/mutate.py': '' });
+    const ctx = makeContext(d);
+    const go = (answers, deep) => py.analyze(d, { files: ctx.files, read: (f) => ctx.read(f), python: { exe: 'py', own: true, venv: '.venv' }, runAsync: fakePy(answers), deep });
+    assert.deepStrictEqual((await go([[/find_spec/, { code: 1, stdout: '' }]])).notes, ['no-python']);
+    const ut = await go([[/find_spec/, { code: 0, stdout: '\n\n' }], [/unittest/, { code: 0, stdout: '', stderr: 'Ran 3 tests in 0.2s\n\nOK' }]]);
+    assert.strictEqual(ut.runner, 'unittest');
+    assert.deepStrictEqual(ut.notes, ['no-pytest', 'no-coverage']);
+    assert.deepStrictEqual(ut.summary, { total: 3, passed: 3, failed: 0, skipped: 0, time: 0.2 });
+    assert.strictEqual(ut.python, '.venv');
+    assert.strictEqual(ut.mutantScript, 'tools/mutate.py');
+    const cancelled = await go([[/find_spec/, { code: 0, stdout: 'pytest\n' }], [/pytest/, { cancelled: true, stdout: '', stderr: '' }]]);
+    assert.ok(cancelled.notes.includes('cancelled'));
+    const slow = await go([[/find_spec/, { code: 0, stdout: 'pytest\n' }], [/-m pytest/, { timedOut: true, code: null, stdout: 'x', stderr: '' }]]);
+    assert.ok(slow.notes.includes('timeout'));
+    assert.ok(slow.notes.includes('exit null'));
+    const mut = await go([[/find_spec/, { code: 0, stdout: '\n\n' }], [/unittest/, { code: 0, stdout: '', stderr: 'Ran 1 test in 0.1s\n\nOK' }], [/mutate\.py/, { code: 0, stdout: 'done', stderr: '' }]], { mutants: true });
+    assert.deepStrictEqual(mut.mutants, { caught: null, total: null, script: 'tools/mutate.py' });
+  } finally { rm(d); }
+});

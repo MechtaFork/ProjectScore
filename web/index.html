@@ -43,6 +43,10 @@
   </aside>
 
   <section class="content">
+    <div class="tabs" role="tablist">
+      <button class="tab" id="tab-project" type="button" role="tab" aria-selected="true" data-i18n="tab.project"></button>
+      <button class="tab" id="tab-rating" type="button" role="tab" aria-selected="false" data-i18n="tab.rating"></button>
+    </div>
     <form class="panel score-form" id="score-form" novalidate>
       <label for="path" data-i18n="form.label"></label>
       <div class="row">
@@ -50,6 +54,21 @@
         <button class="btn btn-primary" id="submit" type="submit" data-i18n="form.submit"></button>
       </div>
       <p class="hint" data-i18n="form.hint"></p>
+      <details class="more" id="more">
+        <summary data-i18n="more.title"></summary>
+        <label for="url" data-i18n="import.label"></label>
+        <div class="row">
+          <input class="field mono" id="url" type="url" autocomplete="off" spellcheck="false" data-i18n-ph="import.placeholder">
+          <button class="btn" id="import" type="button" data-i18n="import.button"></button>
+        </div>
+        <div class="row">
+          <button class="btn" id="zip-btn" type="button" data-i18n="import.zip"></button>
+          <input id="zip" type="file" accept=".zip,application/zip" hidden data-i18n-label="import.zip">
+          <button class="btn" id="phone" type="button" data-i18n="lan.button"></button>
+        </div>
+        <p class="hint" data-i18n="import.hint"></p>
+        <div id="lan-info" role="status"></div>
+      </details>
       <p class="error" id="error" role="alert" hidden></p>
     </form>
     <div id="result" aria-live="polite"></div>
