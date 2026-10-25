@@ -66,6 +66,7 @@ button, input { font: inherit; color: inherit; }
 }
 .side { position: sticky; top: 12px; max-height: calc(100vh - 90px); display: flex; flex-direction: column; min-height: 0; }
 .side h2, .panel h2 { margin: 0 0 10px; font-size: 16px; font-weight: 650; }
+.panel h3 { margin: 14px 0 8px; font-size: 15px; font-weight: 650; }
 .side h2 .count { color: var(--muted); font-weight: 400; font-size: 14px; }
 
 .field {

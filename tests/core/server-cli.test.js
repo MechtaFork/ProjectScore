@@ -9,7 +9,7 @@ const fc = require('fast-check');
 const { start } = require('../../src/server/server');
 const { main, parseArgs } = require('../../src/cli');
 const { scoreProject } = require('../../src/core/report');
-const { FIXTURES, tmpDir, rm, writeFiles, treeHash } = require('./helpers');
+const { QUIET, FIXTURES, tmpDir, rm, writeFiles, treeHash } = require('./helpers');
 
 function request(port, { method = 'GET', url = '/', headers = {}, body = null } = {}) {
   return new Promise((resolve, reject) => {
@@ -34,8 +34,8 @@ let port;
 const root = tmpDir();
 
 test.before(async () => {
-  writeFiles(root, { 'catalog.json': '[]' });
-  server = await start({ port: 0, projectsRoot: root, owners: ['ALEXalesha'], skip: [], catalogFile: path.join(root, 'catalog.json'), installAllFile: null, problem: 'broken-json' });
+  writeFiles(root, { 'catalog.json': '[]', 'settings.json': JSON.stringify({ network: false, audit: false, memoryRoot: QUIET.memoryRoot }) });
+  server = await start({ port: 0, projectsRoot: root, owners: ['ALEXalesha'], skip: [], catalogFile: path.join(root, 'catalog.json'), installAllFile: null, problem: 'broken-json', ...QUIET });
   port = server.address().port;
 });
 test.after(() => { server.close(); rm(root); });
@@ -68,10 +68,11 @@ test('server: score a fixture, the same as the library gives', async () => {
   const r = await request(port, { method: 'POST', url: '/api/score', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: dir }) });
   assert.strictEqual(r.status, 200);
   assert.strictEqual(treeHash(dir), before);
-  const lib = scoreProject(dir, { now: new Date(r.json.date) });
+  const lib = scoreProject(dir, { ...QUIET, installAllFile: null, now: new Date(r.json.date) });
   assert.deepStrictEqual(r.json, JSON.parse(JSON.stringify(lib)));
-  assert.strictEqual(r.json.overall.checkedWeight, 5);
-  assert.strictEqual(r.json.sections.filter((s) => s.score === null).length, 6);
+  assert.strictEqual(r.json.overall.checkedWeight, 30);
+  assert.strictEqual(r.json.sections.filter((s) => s.score === null).length, 4);
+  assert.deepStrictEqual(Object.keys(r.json.extras), ['health', 'memory']);
 });
 
 test('server: bad requests are refused', async () => {
@@ -129,7 +130,8 @@ test('cli: --json gives the report of the folder', async () => {
 test('cli: text in Russian and English names sections, findings and checks', async () => {
   const a = io();
   await main([path.join(FIXTURES, 'version-mismatch')], a.io, { PROJECTSCORE_DATA: root });
-  assert.match(a.o.out, /Оформление \(5\): 70\/100/);
+  assert.match(a.o.out, /Оформление \(5\): 100\/100/);
+  assert.match(a.o.out, /Сборка и выпуск \(10\): 70\/100/);
   assert.match(a.o.out, /\[А\] installer\/App\.iss:3/);
   assert.match(a.o.out, /не проверено - будет на этапе 3/);
   const b = io();

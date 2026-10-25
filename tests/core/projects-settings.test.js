@@ -22,7 +22,7 @@ test('project list: own repos in, foreign clones, programms, worktrees, empty re
   const base = tmpDir();
   const root = path.join(base, 'Projects');
   try {
-    repo(root, 'Apps/Mine', 'http://192.168.1.20:3000/me/Mine.git');
+    repo(root, 'Apps/Mine', 'http://10.1.1.20:3000/me/Mine.git');
     repo(root, 'Apps/OnGithub', 'https://github.com/ALEXalesha/OnGithub.git');
     repo(root, 'Apps/Local', null);
     repo(root, 'Web/Foreign', 'https://github.com/someone-else/Foreign.git');

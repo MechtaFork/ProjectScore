@@ -1,5 +1,5 @@
 {
- "score": 85,
+ "score": 100,
  "findings": [
   {
    "rule": "rules.version.pair",

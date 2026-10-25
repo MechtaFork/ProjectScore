@@ -214,40 +214,49 @@
     secs.append(ul);
     box.append(secs);
 
-    for (const s of r.sections.filter((x) => x.score !== null)) {
-      const p = el('div', 'panel');
-      p.dataset.details = s.id;
-      p.append(el('h2', null, `${t(`section.${s.id}`)}: ${t('result.checks')}`));
-      const checks = el('ul', 'checks');
-      for (const c of s.checks) {
-        const li = el('li');
-        const mark = el('span', `mark ${c.status}`, { ok: '✓', fail: '✗', skip: '?', na: '○' }[c.status]);
-        mark.title = t(`status.${c.status}`);
-        mark.setAttribute('aria-label', t(`status.${c.status}`));
-        const txt = el('span', 'c-text', t(`check.${c.id}`));
-        if (c.note) { txt.append(document.createTextNode(' ')); txt.append(el('span', 'c-note', `(${c.note[L]})`)); }
-        li.append(mark, txt);
-        checks.append(li);
-      }
-      p.append(checks);
-      p.append(el('h2', null, t('result.findings')));
-      if (s.findings.length === 0) {
-        p.append(el('p', 'ok-all', t('result.noFindings')));
-      } else {
-        const fl = el('ul', 'findings');
-        for (const f of s.findings) {
-          const li = el('li', 'finding');
-          li.dataset.rule = f.rule;
-          const tx = f.text[L];
-          li.append(levelChip(f.level), el('span', 'f-title', tx.title));
-          if (f.file) li.append(el('span', 'f-where mono', `${f.file}${f.line ? `:${f.line}` : ''}`));
-          li.append(el('p', 'f-why', tx.why), el('p', 'f-fix', tx.fix));
-          fl.append(li);
-        }
-        p.append(fl);
-      }
-      box.append(p);
+    for (const s of r.sections.filter((x) => x.checks.length > 0)) {
+      box.append(details(`${t(`section.${s.id}`)}: ${t('result.checks')}`, s, { details: s.id }));
     }
+    for (const x of Object.values(r.extras || {})) {
+      box.append(details(`${t(`extra.${x.id}`)} (${t('result.noScore')})`, x, { extra: x.id }));
+    }
+  }
+
+  // Панель раздела: что проверено и находки.
+  function details(title, s, data) {
+    const L = state.lang;
+    const p = el('div', 'panel');
+    Object.assign(p.dataset, data);
+    p.append(el('h2', null, title));
+    const checks = el('ul', 'checks');
+    for (const c of s.checks) {
+      const li = el('li');
+      const mark = el('span', `mark ${c.status}`, { ok: '✓', fail: '✗', skip: '?', na: '○' }[c.status]);
+      mark.title = t(`status.${c.status}`);
+      mark.setAttribute('aria-label', t(`status.${c.status}`));
+      const txt = el('span', 'c-text', c.name ? c.name[L] : t(`check.${c.id}`));
+      if (c.note) { txt.append(document.createTextNode(' ')); txt.append(el('span', 'c-note', `(${c.note[L]})`)); }
+      li.append(mark, txt);
+      checks.append(li);
+    }
+    p.append(checks);
+    p.append(el('h3', null, t('result.findings')));
+    if (s.findings.length === 0) {
+      p.append(el('p', 'ok-all', t('result.noFindings')));
+    } else {
+      const fl = el('ul', 'findings');
+      for (const f of s.findings) {
+        const li = el('li', 'finding');
+        li.dataset.rule = f.rule;
+        const tx = f.text[L];
+        li.append(levelChip(f.level), el('span', 'f-title', tx.title));
+        if (f.file) li.append(el('span', 'f-where mono', `${f.file}${f.line ? `:${f.line}` : ''}`));
+        li.append(el('p', 'f-why', tx.why), el('p', 'f-fix', tx.fix));
+        fl.append(li);
+      }
+      p.append(fl);
+    }
+    return p;
   }
 
   // ---------- Запуск ----------

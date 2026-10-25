@@ -69,4 +69,8 @@ function rm(dir) {
   try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* временная папка */ }
 }
 
-module.exports = { FIXTURES, treeHash, tmpDir, copyDir, git, fixtureRepo, writeFiles, rm };
+// Настройки оценки для тестов: без сети, без npm audit, своя пустая папка памяти.
+const QUIET_MEMORY = fs.mkdtempSync(path.join(os.tmpdir(), 'ps-mem-'));
+const QUIET = Object.freeze({ network: false, audit: false, memoryRoot: QUIET_MEMORY, giteaTokenFile: null, steamDir: null });
+
+module.exports = { QUIET, FIXTURES, treeHash, tmpDir, copyDir, git, fixtureRepo, writeFiles, rm };

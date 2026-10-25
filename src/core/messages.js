@@ -111,10 +111,19 @@ const NOTES = {
   'no-installall': { ru: 'файл InstallAll не найден', en: 'InstallAll file not found' },
   'no-repo-name': { ru: 'не найдено имя репозитория на GitHub', en: 'GitHub repository name not found' },
   'stage': { ru: 'будет на этапе {stage}', en: 'comes in stage {stage}' },
+  'no-git': { ru: 'не git-репозиторий', en: 'not a git repository' },
+  'not-published': { ru: 'проект не выкладывается на GitHub', en: 'the project is not published to GitHub' },
+  'no-network': { ru: 'нет сети или инструмент не ответил', en: 'no network or the tool did not answer' },
 };
 
-function fill(text, params) {
-  return String(text).replace(/\{(\w+)\}/g, (m, k) => (params && params[k] !== undefined ? String(params[k]) : m));
+// Параметр бывает строкой или парой { ru, en } - тогда берётся язык текста.
+function fill(text, params, lang) {
+  return String(text).replace(/\{(\w+)\}/g, (m, k) => {
+    if (!params || params[k] === undefined || params[k] === null) return m;
+    const v = params[k];
+    if (typeof v === 'object' && v.ru !== undefined) return String(v[lang] !== undefined ? v[lang] : v.ru);
+    return String(v);
+  });
 }
 
 function render(rule, params) {
@@ -123,7 +132,7 @@ function render(rule, params) {
   const out = {};
   for (const lang of ['ru', 'en']) {
     out[lang] = {};
-    for (const k of ['title', 'why', 'fix']) out[lang][k] = fill(m[lang][k], params);
+    for (const k of ['title', 'why', 'fix']) out[lang][k] = fill(m[lang][k], params, lang);
   }
   return out;
 }
@@ -131,7 +140,18 @@ function render(rule, params) {
 function note(id, params) {
   const n = NOTES[id];
   if (!n) throw new Error(`no note ${id}`);
-  return { ru: fill(n.ru, params), en: fill(n.en, params) };
+  return { ru: fill(n.ru, params, 'ru'), en: fill(n.en, params, 'en') };
 }
 
-module.exports = { MESSAGES, CHECKS, NOTES, render, note, fill };
+// Анализаторы добавляют свои тексты: { messages, checks, notes }. Повтор ключа - ошибка,
+// чтобы два раздела случайно не затёрли тексты друг друга.
+function register(tables) {
+  for (const [name, target] of [['messages', MESSAGES], ['checks', CHECKS], ['notes', NOTES]]) {
+    for (const [k, v] of Object.entries(tables[name] || {})) {
+      if (target[k] && target[k] !== v) throw new Error(`duplicate ${name} key: ${k}`);
+      target[k] = v;
+    }
+  }
+}
+
+module.exports = { MESSAGES, CHECKS, NOTES, render, note, fill, register };

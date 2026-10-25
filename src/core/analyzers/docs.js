@@ -3,14 +3,16 @@
 //
 // Проверки: README EN+RU, шапка README (значки одной строкой, Built with Claude Code,
 // пустая строка, абзац авторства), лицензия, CHANGELOG на каждую версию, длинные тире,
-// упоминания закрытого сервиса донатов, версия в двух местах, строка в InstallAll.
+// упоминания закрытого сервиса донатов. Версия в двух местах и строка в InstallAll с
+// этапа 2 - в разделе «Сборка и выпуск» (analyzers/build.js).
 
 const fs = require('fs');
 const path = require('path');
-const { listFiles, gitTags, readText, lines, FIXTURE_RE, VENDOR_RE } = require('../files');
+const { gitTags, readText, lines, FIXTURE_RE, VENDOR_RE } = require('../files');
 const { finding, check, sectionResult } = require('../format');
 const { section } = require('../sections');
-const { versionSources, compare } = require('../versions');
+const { versionSources } = require('../versions');
+const { ctxOf } = require('../context');
 
 const BADGE_RE = /\[!\[([^\]]*)\]\(([^)\s]*)[^)]*\)\]\(([^)\s]*)[^)]*\)/g;
 const LONG_DASH = '\u2014';
@@ -207,63 +209,14 @@ function checkDonations(root, files) {
   return found;
 }
 
-function checkVersions(sources) {
-  const { pairs, problems } = compare(sources);
-  if (pairs === 0) return { status: check('version', 'na', 'no-pair'), findings: [] };
-  const found = problems.map((p) => finding(p.level, p.rule, {
-    file: p.at.file,
-    line: p.at.line,
-    params: { got: p.at.version, want: p.other.version, other: `${p.other.file}:${p.other.line}` },
-  }));
-  return { status: check('version', found.length ? 'fail' : 'ok'), findings: found };
-}
-
-// Имена репозитория на GitHub: tools/publish.conf (REPO=владелец/имя), скрипт публикации
-// и все remote на github.com. У одной папки их бывает несколько (Хаб выкладывает пачку).
-function githubRepoNames(root, files) {
-  const out = [];
-  for (const f of ['tools/publish.conf', 'tools/publish_github.sh', 'tools/publish-github.sh']) {
-    if (!files.includes(f)) continue;
-    const m = (readText(path.join(root, f)) || '').match(/^\s*REPO=["']?[\w.-]+\/([\w.-]+?)(?:\.git)?["']?\s*$/m);
-    if (m) out.push(m[1]);
-  }
-  const cfg = readText(path.join(root, '.git', 'config')) || '';
-  const re = /github\.com[/:][\w.-]+\/([\w.-]+?)(?:\.git)?\s*$/gm;
-  let m;
-  while ((m = re.exec(cfg)) !== null) out.push(m[1]);
-  return [...new Set(out)];
-}
-
-function isInstallable(root, files) {
-  if (files.some((f) => /\.(iss|nsi)$/i.test(f) && !FIXTURE_RE.test(f))) return true;
-  for (const f of files.filter((x) => path.posix.basename(x) === 'package.json' && !FIXTURE_RE.test(x) && !VENDOR_RE.test(x))) {
-    const text = readText(path.join(root, f)) || '';
-    if (/"nsis"|"portable"|electron-builder/.test(text)) return true;
-  }
-  return false;
-}
-
-function checkInstallAll(root, files, tags, opts) {
-  if (!isInstallable(root, files)) return { status: check('installall', 'na', 'no-installer'), findings: [] };
-  if (tags.length === 0) return { status: check('installall', 'na', 'not-released'), findings: [] };
-  const list = opts.installAllFile ? readText(opts.installAllFile) : null;
-  if (list === null) return { status: check('installall', 'skip', 'no-installall'), findings: [] };
-  const repos = githubRepoNames(root, files);
-  if (repos.length === 0) return { status: check('installall', 'skip', 'no-repo-name'), findings: [] };
-  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const listed = (name) => new RegExp(`Repo\\s*=\\s*'${esc(name)}'`, 'i').test(list);
-  if (repos.some(listed)) return { status: check('installall', 'ok'), findings: [] };
-  return { status: check('installall', 'fail'), findings: [finding('B', 'rules.installall', { params: { repo: repos.join(', ') } })] };
-}
-
 function semverTags(tags) {
   return tags.map((t) => t.match(/^v?(\d+\.\d+(?:\.\d+)?)$/)).filter(Boolean).map((m) => m[1]);
 }
 
-// opts: { installAllFile }
+// opts: { ctx } - общий список файлов оценки
 function analyze(root, opts = {}) {
   if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) throw new Error(`not a folder: ${root}`);
-  const files = listFiles(root);
+  const files = ctxOf(root, opts).files;
   const tags = gitTags(root);
   const checks = [];
   const findings = [];
@@ -298,16 +251,8 @@ function analyze(root, opts = {}) {
   findings.push(...don);
   checks.push(check('donate', don.length ? 'fail' : 'ok'));
 
-  const ver = checkVersions(sources);
-  findings.push(...ver.findings);
-  checks.push(ver.status);
-
-  const ia = checkInstallAll(root, files, tags, opts);
-  findings.push(...ia.findings);
-  checks.push(ia.status);
-
   const s = section('docs');
   return sectionResult('docs', s.weight, checks, findings);
 }
 
-module.exports = { analyze, checkHeader, checkDashes, checkDonations, checkReadme, checkChangelog, checkVersions, checkInstallAll, githubRepoNames, isInstallable, cyrShare, langOf, badgesOf, semverTags };
+module.exports = { analyze, checkHeader, checkDashes, checkDonations, checkReadme, checkChangelog, cyrShare, langOf, badgesOf, semverTags };
