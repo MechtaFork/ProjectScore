@@ -1,0 +1,10 @@
+{
+ "score": 95,
+ "findings": [
+  {
+   "rule": "docs.badges.builtWithLast",
+   "file": "README.md",
+   "line": 7
+  }
+ ]
+}

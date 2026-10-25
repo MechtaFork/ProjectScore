@@ -1,0 +1,13 @@
+{
+ "score": 95,
+ "findings": [
+  {
+   "rule": "docs.badges.split",
+   "file": "README.md",
+   "line": 8,
+   "params": {
+    "count": 2
+   }
+  }
+ ]
+}

@@ -1,0 +1,122 @@
+/* Пять тем как в Paint Pro (paint-pro-electron/paint-pro.html): те же имена и основные цвета.
+   Тема - набор токенов; смена темы - атрибут data-theme на <html> (Стеклянная - без атрибута).
+   Свои токены сверх Paint: --panel-bg (подложка панелей, плотнее стекла Paint - здесь много
+   текста), --muted (второстепенный текст, контраст не ниже 4.5:1), --btn-bg (кнопка с белым
+   текстом, контраст не ниже 4.5:1), --bar-track. Контраст проверяют законы tests/app. */
+
+:root {
+  --text: #f4f4f8;
+  --muted: rgba(244, 244, 248, 0.74);
+  --accent: #5b8def;
+  --accent-2: #9d5bef;
+  --btn-bg: #3b5fc4;
+  --btn-bg-hover: #3355b5;
+  --focus: #8fb2ff;
+  --panel-bg: rgba(22, 18, 44, 0.74);
+  --panel-border: rgba(255, 255, 255, 0.16);
+  --field-bg: rgba(8, 6, 20, 0.55);
+  --field-border: rgba(255, 255, 255, 0.24);
+  --row-hover: rgba(255, 255, 255, 0.08);
+  --row-active: rgba(91, 141, 239, 0.28);
+  --bar-track: rgba(255, 255, 255, 0.14);
+  --good: #2dd4a8;
+  --mid: #f2b84b;
+  --bad: #ff6b6b;
+  --shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+  --app-base: #12101f;
+  --app-bg:
+    radial-gradient(1100px 700px at 12% -10%, rgba(120, 90, 255, 0.55), transparent 60%),
+    radial-gradient(900px 600px at 95% 8%, rgba(255, 100, 180, 0.40), transparent 55%),
+    radial-gradient(800px 800px at 85% 110%, rgba(60, 200, 255, 0.40), transparent 60%),
+    radial-gradient(700px 600px at 5% 105%, rgba(100, 255, 180, 0.30), transparent 60%),
+    linear-gradient(135deg, #0e0c1a 0%, #1a1330 50%, #0c1024 100%);
+  color-scheme: dark;
+}
+
+/* «Строгая»: без цветных пятен, приглушённый синий, ровный тёмный фон. */
+:root[data-theme="formal"] {
+  --text: #e6e8ec;
+  --muted: rgba(230, 232, 236, 0.72);
+  --accent: #4a7ab8;
+  --accent-2: #5c7fa6;
+  --btn-bg: #3d6599;
+  --btn-bg-hover: #355a89;
+  --focus: #8db3e6;
+  --panel-bg: rgba(255, 255, 255, 0.05);
+  --panel-border: rgba(255, 255, 255, 0.12);
+  --field-bg: rgba(0, 0, 0, 0.28);
+  --field-border: rgba(255, 255, 255, 0.20);
+  --row-hover: rgba(255, 255, 255, 0.06);
+  --row-active: rgba(74, 122, 184, 0.30);
+  --bar-track: rgba(255, 255, 255, 0.12);
+  --app-base: #1f242e;
+  --app-bg: linear-gradient(160deg, #1b1f27 0%, #232833 55%, #191d25 100%);
+}
+
+/* «Светлая»: тёмный текст на светлом. */
+:root[data-theme="light"] {
+  --text: #1b2030;
+  --muted: rgba(27, 32, 48, 0.76);
+  --accent: #3a6fd8;
+  --accent-2: #7a52d0;
+  --btn-bg: #2f5fc4;
+  --btn-bg-hover: #2752ab;
+  --focus: #2f5fc4;
+  --panel-bg: rgba(255, 255, 255, 0.72);
+  --panel-border: rgba(22, 26, 38, 0.14);
+  --field-bg: #ffffff;
+  --field-border: rgba(22, 26, 38, 0.30);
+  --row-hover: rgba(22, 26, 38, 0.06);
+  --row-active: rgba(58, 111, 216, 0.16);
+  --bar-track: rgba(22, 26, 38, 0.12);
+  --good: #087556;
+  --mid: #b0700a;
+  --bad: #c53030;
+  --shadow: 0 6px 20px rgba(30, 40, 70, 0.14);
+  --app-base: #e8ecf3;
+  --app-bg: linear-gradient(160deg, #eff2f7 0%, #e3e8f0 55%, #dde3ed 100%);
+  color-scheme: light;
+}
+
+/* «Ночная»: почти чёрный фон и приглушённое всё. */
+:root[data-theme="night"] {
+  --text: #dcdde3;
+  --muted: rgba(220, 221, 227, 0.70);
+  --accent: #4668a8;
+  --accent-2: #6a5aa0;
+  --btn-bg: #3d5b96;
+  --btn-bg-hover: #354f84;
+  --focus: #8098cc;
+  --panel-bg: rgba(255, 255, 255, 0.045);
+  --panel-border: rgba(255, 255, 255, 0.10);
+  --field-bg: rgba(0, 0, 0, 0.40);
+  --field-border: rgba(255, 255, 255, 0.18);
+  --row-hover: rgba(255, 255, 255, 0.05);
+  --row-active: rgba(70, 104, 168, 0.30);
+  --bar-track: rgba(255, 255, 255, 0.10);
+  --app-base: #08090e;
+  --app-bg: linear-gradient(160deg, #06070b 0%, #0b0d13 55%, #05060a 100%);
+}
+
+/* «Тёплая»: тёмная, но не синяя - охра и кофе. */
+:root[data-theme="warm"] {
+  --text: #f5ead9;
+  --muted: rgba(245, 234, 217, 0.74);
+  --accent: #d08a3c;
+  --accent-2: #b4562f;
+  --btn-bg: #9a5418;
+  --btn-bg-hover: #874913;
+  --focus: #f0b46e;
+  --panel-bg: rgba(40, 26, 14, 0.62);
+  --panel-border: rgba(255, 226, 190, 0.16);
+  --field-bg: rgba(20, 12, 6, 0.50);
+  --field-border: rgba(255, 226, 190, 0.26);
+  --row-hover: rgba(255, 236, 210, 0.07);
+  --row-active: rgba(208, 138, 60, 0.28);
+  --bar-track: rgba(255, 236, 210, 0.14);
+  --app-base: #1d1610;
+  --app-bg:
+    radial-gradient(900px 600px at 10% -8%, rgba(190, 110, 40, 0.35), transparent 60%),
+    radial-gradient(800px 560px at 96% 10%, rgba(150, 60, 40, 0.28), transparent 58%),
+    linear-gradient(150deg, #17110b 0%, #241a10 55%, #140f0a 100%);
+}

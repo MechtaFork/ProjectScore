@@ -1,0 +1,252 @@
+'use strict';
+// Законы страницы в headless Chromium: работа, пять тем, два языка, узкое окно,
+// читаемость (кегль >= 13 px, контраст WCAG AA по нарисованным цветам), без наложений и
+// обрезки, без горизонтальной прокрутки. Кадры - в test-results/shots (смотреть глазами).
+
+const { test, expect } = require('@playwright/test');
+const fs = require('fs');
+const path = require('path');
+const { start } = require('../../src/server/server');
+const { fixtureRepo, tmpDir, rm, writeFiles } = require('../core/helpers');
+
+const THEMES = ['glass', 'formal', 'light', 'night', 'warm'];
+const SIZES = [{ width: 360, height: 740 }, { width: 1280, height: 800 }];
+const SHOTS = path.join(__dirname, '..', '..', 'test-results', 'shots');
+
+let server;
+let base;
+let root;
+
+test.beforeAll(async () => {
+  root = tmpDir('ps-e2e-');
+  const projects = path.join(root, 'Projects');
+  fixtureRepo('good', ['v1.2.0'], path.join(projects, 'Apps', 'GoodApp'));
+  fixtureRepo('dash', [], path.join(projects, 'Apps', 'DashApp'));
+  fixtureRepo('version-mismatch', [], path.join(projects, 'Web', 'A_very_long_project_name_that_must_wrap_nicely_in_a_narrow_window'));
+  writeFiles(root, { 'catalog.json': JSON.stringify([{ name: 'GoodApp', title_ru: 'Хороший образец', local: 'Projects\\Apps\\GoodApp' }]) });
+  server = await start({ port: 0, projectsRoot: projects, owners: ['ALEXalesha'], skip: [], catalogFile: path.join(root, 'catalog.json'), installAllFile: null });
+  base = `http://127.0.0.1:${server.address().port}/`;
+  fs.mkdirSync(SHOTS, { recursive: true });
+});
+
+test.afterAll(async () => {
+  if (server) await new Promise((r) => server.close(r));
+  rm(root);
+});
+
+test.beforeEach(async ({ page }) => {
+  // Захват указателя зажимает курсор Алексея даже из headless - заглушка и счётчик.
+  await page.addInitScript(() => {
+    window.__plCalls = 0;
+    Element.prototype.requestPointerLock = function () { window.__plCalls += 1; return Promise.resolve(); };
+    document.exitPointerLock = function () { window.__plCalls += 1; };
+  });
+});
+
+test.afterEach(async ({ page }) => {
+  expect(await page.evaluate(() => window.__plCalls)).toBe(0);
+  expect(await page.evaluate(() => document.pointerLockElement)).toBeNull();
+});
+
+async function open(page, opts = {}) {
+  if (opts.size) await page.setViewportSize(opts.size);
+  await page.goto(base);
+  if (opts.theme || opts.lang) {
+    await page.evaluate(({ theme, lang }) => {
+      if (theme) window.ProjectScoreApp.setTheme(theme);
+      if (lang) window.ProjectScoreApp.setLang(lang);
+    }, opts);
+  }
+  await expect(page.locator('#projects li')).toHaveCount(3);
+}
+
+async function scoreProject(page, name) {
+  await page.locator('#projects button', { hasText: name }).click();
+  await expect(page.locator('[data-details="docs"]')).toBeVisible();
+}
+
+// Все нарушения читаемости и раскладки на текущем кадре.
+async function lookProblems(page) {
+  return page.evaluate(() => {
+    const out = [];
+    const parse = (c) => {
+      const m = String(c).match(/rgba?\(([^)]+)\)/);
+      if (!m) return null;
+      const p = m[1].split(/[\s,/]+/).filter(Boolean).map(Number);
+      return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 };
+    };
+    const blend = (top, bottom) => ({ r: top.r * top.a + bottom.r * (1 - top.a), g: top.g * top.a + bottom.g * (1 - top.a), b: top.b * top.a + bottom.b * (1 - top.a), a: 1 });
+    const lum = (c) => {
+      const f = (v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; };
+      return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
+    };
+    const ratio = (a, b) => { const x = lum(a); const y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+    const baseColor = parse(getComputedStyle(document.body).backgroundColor);
+    const visible = (el) => {
+      for (let n = el; n; n = n.parentElement) {
+        const cs = getComputedStyle(n);
+        if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) < 0.99) return false;
+        if (n.hidden) return false;
+      }
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    };
+    const vw = document.documentElement.clientWidth;
+    if (document.documentElement.scrollWidth > window.innerWidth + 1) out.push(`horizontal scroll ${document.documentElement.scrollWidth} > ${window.innerWidth}`);
+    const all = [...document.body.querySelectorAll('*')];
+    for (const el of all) {
+      const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+      const isField = el.tagName === 'INPUT' && el.value;
+      if ((!own && !isField) || !visible(el)) continue;
+      const cs = getComputedStyle(el);
+      const size = parseFloat(cs.fontSize);
+      const label = `${el.tagName.toLowerCase()}.${el.className || el.id} "${(el.textContent || el.value).trim().slice(0, 30)}"`;
+      if (size < 13) out.push(`font ${size}px: ${label}`);
+      let bg = baseColor;
+      const chain = [];
+      for (let n = el; n && n !== document.documentElement; n = n.parentElement) {
+        const c = parse(getComputedStyle(n).backgroundColor);
+        if (c && c.a > 0) chain.push(c);
+      }
+      for (const c of chain.reverse()) bg = blend(c, bg);
+      const fg = blend(parse(cs.color), bg);
+      const bold = Number(cs.fontWeight) >= 700;
+      const need = size >= 24 || (bold && size >= 18.66) ? 3 : 4.5;
+      const k = ratio(fg, bg);
+      if (k < need) out.push(`contrast ${k.toFixed(2)} < ${need}: ${label}`);
+      const r = el.getBoundingClientRect();
+      if (r.right > vw + 1 || r.left < -1) out.push(`out of window: ${label}`);
+      if (cs.overflow !== 'visible' && el.scrollWidth > el.clientWidth + 1 && el.tagName !== 'INPUT') out.push(`cut text: ${label}`);
+      // Текст вылез за свой блок (длинное слово без переноса), даже если ничего не обрезано.
+      if (cs.display !== 'inline' && el.tagName !== 'INPUT' && el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1) out.push(`text sticks out: ${label}`);
+    }
+    // Наложения: соседние элементы шапки, формы и строк разделов.
+    const boxes = (sel) => [...document.querySelectorAll(sel)].filter(visible).map((e) => ({ e, r: e.getBoundingClientRect() }));
+    const cross = (a, b) => a.r.left < b.r.right - 0.5 && b.r.left < a.r.right - 0.5 && a.r.top < b.r.bottom - 0.5 && b.r.top < a.r.bottom - 0.5;
+    const groups = [['.brand h1', '.brand .ver', '#lang', '#theme-btn'], ['#path', '#submit']];
+    for (const g of groups) {
+      const items = g.flatMap(boxes);
+      for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) if (cross(items[i], items[j])) out.push(`overlap: ${g[i]} / ${g[j]}`);
+    }
+    // Панели не слипаются: между соседними не меньше 8 px.
+    for (const list of [document.querySelector('.content'), document.getElementById('result')]) {
+      const kids = [...list.children].filter(visible).map((e) => e.getBoundingClientRect());
+      for (let i = 1; i < kids.length; i++) {
+        if (kids[i].top - kids[i - 1].bottom < 8) out.push(`panels too close: ${list.className || list.id} #${i}`);
+      }
+    }
+    for (const row of document.querySelectorAll('.sec')) {
+      const n = row.querySelector('.name');
+      const v = row.querySelector('.val');
+      if (n && v && cross({ r: n.getBoundingClientRect() }, { r: v.getBoundingClientRect() })) out.push(`overlap in section ${row.dataset.section}`);
+    }
+    for (const f of document.querySelectorAll('.finding')) {
+      const chip = f.querySelector('.lvl');
+      const t = f.querySelector('.f-title');
+      if (chip && t && cross({ r: chip.getBoundingClientRect() }, { r: t.getBoundingClientRect() })) out.push(`overlap in finding ${f.dataset.rule}`);
+    }
+    return out;
+  });
+}
+
+test('page opens with the project list, version and a welcome card', async ({ page }) => {
+  await open(page);
+  await expect(page.locator('#ver')).toHaveText(/^v\d+\.\d+\.\d+$/);
+  await expect(page.locator('#count')).toHaveText('3');
+  await expect(page.locator('#projects button').first()).toContainText('DashApp');
+  await expect(page.locator('#projects button', { hasText: 'Хороший образец' })).toContainText('Apps/GoodApp');
+  await expect(page.locator('.welcome h2')).toHaveText('Выберите проект');
+});
+
+test('clicking a project scores it: docs section with findings, other sections not checked', async ({ page }) => {
+  await open(page);
+  await scoreProject(page, 'DashApp');
+  await expect(page.locator('#path')).toHaveValue(/DashApp$/);
+  await expect(page.locator('.sec[data-section="docs"] .val')).toHaveText('90/100');
+  await expect(page.locator('.sec .val.none')).toHaveCount(6);
+  await expect(page.locator('.sec[data-section="tests"] .val')).toContainText('не проверено - будет на этапе 3');
+  await expect(page.locator('.big')).toHaveText('90');
+  await expect(page.locator('.finding')).toHaveCount(2);
+  await expect(page.locator('.finding .f-where').first()).toHaveText(/README\.md:13|docs\/notes\.md:4/);
+  await expect(page.locator('#projects button[aria-current="true"]')).toContainText('DashApp');
+});
+
+test('path field: Enter scores, empty and missing folders show an error', async ({ page }) => {
+  await open(page);
+  await page.locator('#submit').click();
+  await expect(page.locator('#error')).toHaveText('Укажите папку проекта');
+  await page.locator('#path').fill(path.join(root, 'nope'));
+  await page.locator('#path').press('Enter');
+  await expect(page.locator('#error')).toContainText('Такой папки нет');
+  const good = path.join(root, 'Projects', 'Apps', 'GoodApp');
+  await page.locator('#path').fill(good);
+  await page.locator('#path').press('Enter');
+  await expect(page.locator('#error')).toBeHidden();
+  await expect(page.locator('.sec[data-section="docs"] .val')).toHaveText('100/100');
+  await expect(page.locator('.ok-all')).toHaveText('Замечаний нет');
+});
+
+test('filter narrows the list', async ({ page }) => {
+  await open(page);
+  await page.locator('#filter').fill('good');
+  await expect(page.locator('#projects li')).toHaveCount(1);
+  await page.locator('#filter').fill('zzz');
+  await expect(page.locator('#projects li')).toHaveCount(0);
+  await expect(page.locator('#projects-empty')).toHaveText('Проектов не найдено');
+});
+
+test('five themes from the menu, keyboard works, the choice survives a reload', async ({ page }) => {
+  await open(page);
+  for (const id of THEMES) {
+    await page.locator('#theme-btn').click();
+    await expect(page.locator('#theme-menu')).toBeVisible();
+    await page.locator(`#theme-menu [data-theme="${id}"]`).click();
+    await expect(page.locator('#theme-menu')).toBeHidden();
+    const attr = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));
+    expect(attr).toBe(id === 'glass' ? null : id);
+  }
+  await page.locator('#theme-btn').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#theme-menu')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#theme-menu')).toBeHidden();
+  await page.evaluate(() => window.ProjectScoreApp.setTheme('light'));
+  await page.reload();
+  expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe('light');
+  await page.evaluate(() => window.ProjectScoreApp.setTheme('no-such-theme'));
+  expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBeNull();
+});
+
+test('English: texts, findings and sections switch, the choice survives a reload', async ({ page }) => {
+  await open(page);
+  await scoreProject(page, 'DashApp');
+  await page.locator('#lang').click();
+  await expect(page.locator('#submit')).toHaveText('Score');
+  await expect(page.locator('.sec[data-section="docs"] .name')).toContainText('Docs');
+  await expect(page.locator('.finding .f-title').first()).toContainText('Long dashes');
+  await expect(page.locator('.sec[data-section="tests"] .val')).toContainText('not checked - comes in stage 3');
+  expect(await page.evaluate(() => document.documentElement.lang)).toBe('en');
+  await page.reload();
+  await expect(page.locator('#submit')).toHaveText('Score');
+  await page.locator('#lang').click();
+  await expect(page.locator('#submit')).toHaveText('Оценить');
+});
+
+for (const size of SIZES) {
+  for (const theme of THEMES) {
+    test(`look law ${theme} ${size.width}x${size.height}: readable, no overlap, no cut text, no side scroll`, async ({ page }) => {
+      await open(page, { size, theme });
+      expect(await lookProblems(page)).toEqual([]);
+      await page.locator('#projects button', { hasText: 'A_very_long' }).click();
+      await expect(page.locator('[data-details="docs"]')).toBeVisible();
+      expect(await lookProblems(page)).toEqual([]);
+      await page.screenshot({ path: path.join(SHOTS, `${theme}-${size.width}.png`), fullPage: true });
+      await page.locator('#theme-btn').click();
+      expect(await lookProblems(page)).toEqual([]);
+      await page.screenshot({ path: path.join(SHOTS, `${theme}-${size.width}-menu.png`) });
+      await page.keyboard.press('Escape');
+      await page.evaluate(() => window.ProjectScoreApp.setLang('en'));
+      expect(await lookProblems(page)).toEqual([]);
+    });
+  }
+}

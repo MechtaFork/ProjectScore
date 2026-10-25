@@ -1,0 +1,14 @@
+{
+ "score": 85,
+ "findings": [
+  {
+   "rule": "rules.version.pair",
+   "file": "sample/__init__.py",
+   "line": 2,
+   "params": {
+    "got": "1.0.0",
+    "want": "1.1.0"
+   }
+  }
+ ]
+}

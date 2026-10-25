@@ -1,0 +1,10 @@
+{
+ "score": 85,
+ "findings": [
+  {
+   "rule": "docs.changelog.missing",
+   "file": null,
+   "line": null
+  }
+ ]
+}

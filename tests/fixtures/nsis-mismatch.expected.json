@@ -1,0 +1,14 @@
+{
+ "score": 70,
+ "findings": [
+  {
+   "rule": "rules.version.mismatch",
+   "file": "installer.nsi",
+   "line": 3,
+   "params": {
+    "got": "1.0.1",
+    "want": "1.0.0"
+   }
+  }
+ ]
+}

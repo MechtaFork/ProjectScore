@@ -1,0 +1,10 @@
+{
+ "score": 95,
+ "findings": [
+  {
+   "rule": "docs.author.lang",
+   "file": "README.ru.md",
+   "line": 9
+  }
+ ]
+}

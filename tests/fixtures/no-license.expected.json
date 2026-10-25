@@ -1,0 +1,10 @@
+{
+ "score": 85,
+ "findings": [
+  {
+   "rule": "docs.license.missing",
+   "file": null,
+   "line": null
+  }
+ ]
+}

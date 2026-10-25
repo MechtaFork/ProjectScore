@@ -1,0 +1,10 @@
+{
+ "score": 85,
+ "findings": [
+  {
+   "rule": "docs.badges.missing",
+   "file": "README.md",
+   "line": null
+  }
+ ]
+}

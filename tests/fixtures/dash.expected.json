@@ -1,0 +1,21 @@
+{
+ "score": 90,
+ "findings": [
+  {
+   "rule": "rules.dash",
+   "file": "README.md",
+   "line": 13,
+   "params": {
+    "count": 3
+   }
+  },
+  {
+   "rule": "rules.dash",
+   "file": "docs/notes.md",
+   "line": 4,
+   "params": {
+    "count": 1
+   }
+  }
+ ]
+}

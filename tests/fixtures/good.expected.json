@@ -1,0 +1,14 @@
+{
+ "score": 100,
+ "findings": [],
+ "checks": {
+  "readme": "ok",
+  "header": "ok",
+  "license": "ok",
+  "changelog": "ok",
+  "dash": "ok",
+  "donate": "ok",
+  "version": "ok",
+  "installall": "na"
+ }
+}

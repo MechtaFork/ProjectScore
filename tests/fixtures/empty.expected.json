@@ -1,0 +1,20 @@
+{
+ "score": 55,
+ "findings": [
+  {
+   "rule": "docs.readme.missing",
+   "file": null,
+   "line": null
+  },
+  {
+   "rule": "docs.license.missing",
+   "file": null,
+   "line": null
+  }
+ ],
+ "checks": {
+  "header": "skip",
+  "changelog": "na",
+  "version": "na"
+ }
+}

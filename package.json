@@ -1,0 +1,29 @@
+{
+  "name": "projectscore",
+  "version": "0.1.0",
+  "description": "Local page and command line tool that scores a project: tests, code, security, look, build and release, docs, speed",
+  "author": "ALEXalesha",
+  "license": "MIT",
+  "private": true,
+  "homepage": "https://github.com/ALEXalesha/ProjectScore",
+  "bin": {
+    "projectscore": "bin/projectscore.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node bin/projectscore.js serve --open",
+    "serve": "node bin/projectscore.js serve",
+    "test": "node --test --test-concurrency=1 \"tests/core/*.test.js\"",
+    "test:cov": "c8 --check-coverage --branches 80 --lines 80 --include \"src/**\" --reporter text --reporter json-summary --report-dir coverage node --test --test-concurrency=1 \"tests/core/*.test.js\"",
+    "test:cov-core": "c8 --check-coverage --branches 90 --lines 90 --include \"src/core/**\" --reporter text --report-dir coverage/core node --test --test-concurrency=1 \"tests/core/*.test.js\"",
+    "test:app": "playwright test --config=playwright.config.js --workers=1",
+    "mutate": "node tools/mutate.js"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.62.1",
+    "c8": "^10.1.3",
+    "fast-check": "^3.23.2"
+  }
+}
