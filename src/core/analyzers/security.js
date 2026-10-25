@@ -118,6 +118,8 @@ function assignedSecret(line) {
   const v = m[1];
   if (PLACEHOLDER_RE.test(v)) return false;
   if (!/[0-9]/.test(v) || !/[A-Za-z]/.test(v)) return false;
+  // Набор символов (алфавит) - не секрет: TOKEN_CHARS = "0123...xyz_".
+  if (/0123456789|abcdefghij|ABCDEFGHIJ/.test(v)) return false;
   return entropy(v) >= 3.5;
 }
 

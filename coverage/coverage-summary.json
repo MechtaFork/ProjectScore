@@ -1,28 +1,28 @@
 {
  "total": {
   "lines": {
-   "total": 3904,
-   "covered": 3885,
+   "total": 4160,
+   "covered": 4141,
    "skipped": 0,
-   "pct": 99.51
+   "pct": 99.54
   },
   "statements": {
-   "total": 3904,
-   "covered": 3885,
+   "total": 4160,
+   "covered": 4141,
    "skipped": 0,
-   "pct": 99.51
+   "pct": 99.54
   },
   "functions": {
-   "total": 234,
-   "covered": 226,
+   "total": 245,
+   "covered": 237,
    "skipped": 0,
-   "pct": 96.58
+   "pct": 96.73
   },
   "branches": {
-   "total": 2081,
-   "covered": 1869,
+   "total": 2257,
+   "covered": 2030,
    "skipped": 0,
-   "pct": 89.81
+   "pct": 89.94
   },
   "branchesTrue": {
    "total": 0,
@@ -85,8 +85,8 @@
  },
  "src/core/deep.js": {
   "lines": {
-   "total": 39,
-   "covered": 39,
+   "total": 40,
+   "covered": 40,
    "skipped": 0,
    "pct": 100
   },
@@ -97,8 +97,8 @@
    "pct": 66.66
   },
   "statements": {
-   "total": 39,
-   "covered": 39,
+   "total": 40,
+   "covered": 40,
    "skipped": 0,
    "pct": 100
   },
@@ -415,10 +415,10 @@
    "pct": 100
   },
   "branches": {
-   "total": 112,
-   "covered": 107,
+   "total": 114,
+   "covered": 109,
    "skipped": 0,
-   "pct": 95.53
+   "pct": 95.61
   }
  },
  "src/core/analyzers/build.js": {
@@ -449,8 +449,8 @@
  },
  "src/core/analyzers/docs.js": {
   "lines": {
-   "total": 258,
-   "covered": 258,
+   "total": 264,
+   "covered": 264,
    "skipped": 0,
    "pct": 100
   },
@@ -461,16 +461,16 @@
    "pct": 100
   },
   "statements": {
-   "total": 258,
-   "covered": 258,
+   "total": 264,
+   "covered": 264,
    "skipped": 0,
    "pct": 100
   },
   "branches": {
-   "total": 153,
-   "covered": 146,
+   "total": 158,
+   "covered": 151,
    "skipped": 0,
-   "pct": 95.42
+   "pct": 95.56
   }
  },
  "src/core/analyzers/health.js": {
@@ -499,10 +499,36 @@
    "pct": 86.52
   }
  },
+ "src/core/analyzers/mods.js": {
+  "lines": {
+   "total": 171,
+   "covered": 171,
+   "skipped": 0,
+   "pct": 100
+  },
+  "functions": {
+   "total": 9,
+   "covered": 9,
+   "skipped": 0,
+   "pct": 100
+  },
+  "statements": {
+   "total": 171,
+   "covered": 171,
+   "skipped": 0,
+   "pct": 100
+  },
+  "branches": {
+   "total": 114,
+   "covered": 103,
+   "skipped": 0,
+   "pct": 90.35
+  }
+ },
  "src/core/analyzers/security.js": {
   "lines": {
-   "total": 358,
-   "covered": 356,
+   "total": 360,
+   "covered": 358,
    "skipped": 0,
    "pct": 99.44
   },
@@ -513,22 +539,22 @@
    "pct": 100
   },
   "statements": {
-   "total": 358,
-   "covered": 356,
+   "total": 360,
+   "covered": 358,
    "skipped": 0,
    "pct": 99.44
   },
   "branches": {
-   "total": 184,
-   "covered": 171,
+   "total": 186,
+   "covered": 173,
    "skipped": 0,
-   "pct": 92.93
+   "pct": 93.01
   }
  },
  "src/core/analyzers/tests.js": {
   "lines": {
-   "total": 284,
-   "covered": 284,
+   "total": 288,
+   "covered": 288,
    "skipped": 0,
    "pct": 100
   },
@@ -539,16 +565,16 @@
    "pct": 100
   },
   "statements": {
-   "total": 284,
-   "covered": 284,
+   "total": 288,
+   "covered": 288,
    "skipped": 0,
    "pct": 100
   },
   "branches": {
-   "total": 146,
-   "covered": 136,
+   "total": 156,
+   "covered": 146,
    "skipped": 0,
-   "pct": 93.15
+   "pct": 93.58
   }
  },
  "src/core/tests/common.js": {
@@ -679,6 +705,32 @@
    "covered": 36,
    "skipped": 0,
    "pct": 85.71
+  }
+ },
+ "src/core/tests/mods-run.js": {
+  "lines": {
+   "total": 72,
+   "covered": 72,
+   "skipped": 0,
+   "pct": 100
+  },
+  "functions": {
+   "total": 2,
+   "covered": 2,
+   "skipped": 0,
+   "pct": 100
+  },
+  "statements": {
+   "total": 72,
+   "covered": 72,
+   "skipped": 0,
+   "pct": 100
+  },
+  "branches": {
+   "total": 43,
+   "covered": 39,
+   "skipped": 0,
+   "pct": 90.69
   }
  },
  "src/core/tests/python.js": {

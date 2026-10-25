@@ -16,7 +16,7 @@ const csharp = require('../tests/csharp');
 
 const CORE_GOAL = 90;
 const ALL_GOAL = 80;
-const LANG = { python: 'Python', js: 'JS', csharp: 'C#', lua: 'Lua' };
+const LANG = { python: 'Python', js: 'JS', csharp: 'C#', lua: 'Lua', mods: { ru: 'моды', en: 'mods' } };
 
 register({
   messages: {
@@ -123,14 +123,16 @@ function staticFacts(ctx) {
   const py = python.staticScan(files, (f) => ctx.read(f));
   const jsS = js.staticScan(files, (f) => ctx.read(f));
   const cs = csharp.staticScan(files, (f) => ctx.read(f));
+  // Lua (моды Teardown): каждый файл <мод>/tests/*.lua - один тест харнесса; *_law - закон.
+  const lua = files.filter((f) => /(^|\/)tests\/[^/]+\.lua$/.test(f) && !/(^|\/)selftest\//.test(f));
   const mutate = MUTATE_FILES.find((f) => files.includes(f))
     || files.find((f) => /(^|\/)mutate[^/]*\.(py|js|cjs|mjs|ps1)$/i.test(f) && !/node_modules/.test(f)) || null;
   return {
-    langs: { python: py, js: jsS, csharp: cs },
-    count: py.count + jsS.count + cs.count,
+    langs: { python: py, js: jsS, csharp: cs, lua: { count: lua.length } },
+    count: py.count + jsS.count + cs.count + lua.length,
     empty: [...py.empty, ...jsS.empty, ...cs.empty],
     skipped: [...py.skipped, ...jsS.skipped, ...cs.skipped],
-    laws: py.laws || jsS.laws || cs.laws,
+    laws: py.laws || jsS.laws || cs.laws || lua.some((f) => /_law\.lua$/.test(f)),
     mutate,
   };
 }
@@ -175,6 +177,8 @@ function analyze(root, opts = {}) {
         findings.push(finding('B', 'tests.env', { params: { lang: LANG[r.lang], list: list(r.missing, 5), env: r.python || (r.lang === 'js' ? 'Node' : '?') } }));
         continue;
       }
+      // Сборке модов нужна игра: её нет на ПК - это не поломка проекта.
+      if (!r.ran && (r.notes || []).includes('game-missing')) continue;
       if (!r.ran) {
         findings.push(finding('B', 'tests.notRun', { params: { lang: LANG[r.lang], why: (r.notes || []).join(', ') || 'no result' } }));
         continue;

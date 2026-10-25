@@ -13,6 +13,7 @@ const { finding, check, sectionResult } = require('../format');
 const { section } = require('../sections');
 const { versionSources } = require('../versions');
 const { ctxOf } = require('../context');
+const mods = require('./mods');
 
 const BADGE_RE = /\[!\[([^\]]*)\]\(([^)\s]*)[^)]*\)\]\(([^)\s]*)[^)]*\)/g;
 const LONG_DASH = '\u2014';
@@ -216,7 +217,8 @@ function semverTags(tags) {
 // opts: { ctx } - общий список файлов оценки
 function analyze(root, opts = {}) {
   if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) throw new Error(`not a folder: ${root}`);
-  const files = ctxOf(root, opts).files;
+  const ctx = ctxOf(root, opts);
+  const files = ctx.files;
   const tags = gitTags(root);
   const checks = [];
   const findings = [];
@@ -250,6 +252,10 @@ function analyze(root, opts = {}) {
   const don = checkDonations(root, files);
   findings.push(...don);
   checks.push(check('donate', don.length ? 'fail' : 'ok'));
+
+  // Моды: оформление Мастерской (этап 5).
+  const md = mods.analyze(ctx);
+  if (md) { findings.push(...md.findings); checks.push(...md.checks); }
 
   const s = section('docs');
   return sectionResult('docs', s.weight, checks, findings);
