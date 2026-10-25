@@ -10,7 +10,7 @@
 // Раздел: { id, weight, score: 0..100 | null, checks, findings, note }
 //   score === null - раздел «не проверено»: это не ноль и в общий балл не идёт.
 
-const { render, note: noteText } = require('./messages');
+const { render, note: noteText, CHECKS } = require('./messages');
 
 const LEVELS = Object.freeze(['A', 'B', 'V']);
 // Сколько баллов снимает одна находка.
@@ -40,7 +40,7 @@ function finding(level, rule, opts = {}) {
 
 function check(id, status, noteId, params) {
   if (!CHECK_STATUS.includes(status)) throw new Error(`bad check status: ${status}`);
-  return { id, status, note: noteId ? noteText(noteId, params) : null };
+  return { id, status, name: CHECKS[id] || { ru: id, en: id }, note: noteId ? noteText(noteId, params) : null };
 }
 
 // Сколько баллов снимают находки с учётом потолка на правило.

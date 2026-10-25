@@ -73,7 +73,7 @@ function handler(settings, getPort) {
         try { body = JSON.parse(await readBody(req)); } catch (e) { return send(res, e.status || 400, { error: 'bad json' }); }
         if (!body || typeof body.path !== 'string' || !body.path.trim()) return send(res, 400, { error: 'path required' });
         try {
-          return send(res, 200, scoreProject(body.path.trim(), { installAllFile: settings.installAllFile }));
+          return send(res, 200, scoreProject(body.path.trim(), Object.assign({}, settings, { quick: !!body.quick })));
         } catch (e) {
           if (e.code === 'ENOTDIR') return send(res, 404, { error: 'not a folder', path: body.path });
           throw e;

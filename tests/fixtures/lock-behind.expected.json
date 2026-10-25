@@ -1,5 +1,5 @@
 {
- "score": 95,
+ "score": 100,
  "findings": [
   {
    "rule": "rules.version.lock",

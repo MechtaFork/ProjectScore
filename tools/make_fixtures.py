@@ -256,6 +256,13 @@ f['tools/publish.conf'] = '# publish settings\nREPO=ALEXalesha/FakeApp\n'
 FIXTURES['installable'] = f
 EXPECT['installable'] = {'score': 100, 'findings': [], 'checks': {'version': 'ok', 'installall': 'na'}}
 
+# С этапа 2 версия и InstallAll - в разделе «Сборка и выпуск»: находки и проверки образцов
+# остаются общими (docs + build), а score - балл одного раздела «Оформление».
+POINTS = {'A': 30, 'B': 15, 'V': 5}
+BUILD_LEVEL = {'rules.version.mismatch': 'A', 'rules.version.pair': 'B', 'rules.version.lock': 'V', 'rules.installall': 'B'}
+for name, exp in EXPECT.items():
+    exp['score'] = min(100, exp['score'] + sum(POINTS[BUILD_LEVEL[f['rule']]] for f in exp['findings'] if f['rule'] in BUILD_LEVEL))
+
 for name, files in FIXTURES.items():
     d = os.path.join(FX, name)
     for rel, text in files.items():

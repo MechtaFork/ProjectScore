@@ -7,7 +7,7 @@ const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
 const { start } = require('../../src/server/server');
-const { fixtureRepo, tmpDir, rm, writeFiles } = require('../core/helpers');
+const { QUIET, fixtureRepo, tmpDir, rm, writeFiles } = require('../core/helpers');
 
 const THEMES = ['glass', 'formal', 'light', 'night', 'warm'];
 const SIZES = [{ width: 360, height: 740 }, { width: 1280, height: 800 }];
@@ -24,7 +24,7 @@ test.beforeAll(async () => {
   fixtureRepo('dash', [], path.join(projects, 'Apps', 'DashApp'));
   fixtureRepo('version-mismatch', [], path.join(projects, 'Web', 'A_very_long_project_name_that_must_wrap_nicely_in_a_narrow_window'));
   writeFiles(root, { 'catalog.json': JSON.stringify([{ name: 'GoodApp', title_ru: 'Хороший образец', local: 'Projects\\Apps\\GoodApp' }]) });
-  server = await start({ port: 0, projectsRoot: projects, owners: ['ALEXalesha'], skip: [], catalogFile: path.join(root, 'catalog.json'), installAllFile: null });
+  server = await start({ port: 0, projectsRoot: projects, owners: ['ALEXalesha'], skip: [], catalogFile: path.join(root, 'catalog.json'), installAllFile: null, ...QUIET });
   base = `http://127.0.0.1:${server.address().port}/`;
   fs.mkdirSync(SHOTS, { recursive: true });
 });
@@ -158,16 +158,21 @@ test('page opens with the project list, version and a welcome card', async ({ pa
   await expect(page.locator('.welcome h2')).toHaveText('Выберите проект');
 });
 
-test('clicking a project scores it: docs section with findings, other sections not checked', async ({ page }) => {
+test('clicking a project scores it: sections with findings, health and memory without score, other sections not checked', async ({ page }) => {
   await open(page);
   await scoreProject(page, 'DashApp');
   await expect(page.locator('#path')).toHaveValue(/DashApp$/);
   await expect(page.locator('.sec[data-section="docs"] .val')).toHaveText('90/100');
-  await expect(page.locator('.sec .val.none')).toHaveCount(6);
+  await expect(page.locator('.sec .val.none')).toHaveCount(4);
   await expect(page.locator('.sec[data-section="tests"] .val')).toContainText('не проверено - будет на этапе 3');
-  await expect(page.locator('.big')).toHaveText('90');
-  await expect(page.locator('.finding')).toHaveCount(2);
-  await expect(page.locator('.finding .f-where').first()).toHaveText(/README\.md:13|docs\/notes\.md:4/);
+  await expect(page.locator('.sec[data-section="security"] .val')).toHaveText('100/100');
+  await expect(page.locator('.sec[data-section="build"] .val')).toHaveText('100/100');
+  // (90 * 5 + 100 * 15 + 100 * 10) / 30 = 98.3
+  await expect(page.locator('.big')).toHaveText('98');
+  await expect(page.locator('[data-details="docs"] .finding')).toHaveCount(2);
+  await expect(page.locator('[data-details="docs"] .finding .f-where').first()).toHaveText(/README\.md:13|docs\/notes\.md:4/);
+  await expect(page.locator('[data-extra="health"] h2')).toHaveText('Здоровье репозитория (без баллов)');
+  await expect(page.locator('[data-extra="memory"] .checks li')).toHaveCount(4);
   await expect(page.locator('#projects button[aria-current="true"]')).toContainText('DashApp');
 });
 
@@ -183,7 +188,7 @@ test('path field: Enter scores, empty and missing folders show an error', async 
   await page.locator('#path').press('Enter');
   await expect(page.locator('#error')).toBeHidden();
   await expect(page.locator('.sec[data-section="docs"] .val')).toHaveText('100/100');
-  await expect(page.locator('.ok-all')).toHaveText('Замечаний нет');
+  await expect(page.locator('[data-details="docs"] .ok-all')).toHaveText('Замечаний нет');
 });
 
 test('filter narrows the list', async ({ page }) => {

@@ -28,6 +28,10 @@ function defaults(appRoot = APP_ROOT) {
     installAllFile: path.join(projectsRoot, 'Apps', 'InstallAll', 'install-all.ps1'),
     owners: ['ALEXalesha'],
     skip: ['Python/programms'],
+    giteaTokenFile: path.join(os.homedir(), '.config', 'gitea-token'),
+    memoryRoot: path.join(os.homedir(), '.claude', 'projects'),
+    network: true,
+    audit: true,
   };
 }
 
@@ -39,6 +43,10 @@ const CHECKERS = {
   installAllFile: (v) => typeof v === 'string' && v.length > 0,
   owners: (v) => Array.isArray(v) && v.every((x) => typeof x === 'string' && x.length > 0),
   skip: (v) => Array.isArray(v) && v.every((x) => typeof x === 'string'),
+  giteaTokenFile: (v) => typeof v === 'string' && v.length > 0,
+  memoryRoot: (v) => typeof v === 'string' && v.length > 0,
+  network: (v) => typeof v === 'boolean',
+  audit: (v) => typeof v === 'boolean',
 };
 
 // Возвращает { settings, file, problem }; problem - почему файл не взят целиком (или null).

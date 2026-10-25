@@ -7,10 +7,14 @@ const path = require('path');
 const { SECTIONS } = require('./sections');
 const { notChecked } = require('./format');
 const { overall } = require('./score');
+const { makeContext } = require('./context');
 const docs = require('./analyzers/docs');
+const security = require('./analyzers/security');
+const build = require('./analyzers/build');
+const health = require('./analyzers/health');
 const pkg = require('../../package.json');
 
-const ANALYZERS = { docs: docs.analyze };
+const ANALYZERS = { docs: docs.analyze, security: security.analyze, build: build.analyze };
 
 function scoreProject(dir, opts = {}) {
   const root = path.resolve(dir);
@@ -19,7 +23,11 @@ function scoreProject(dir, opts = {}) {
     err.code = 'ENOTDIR';
     throw err;
   }
-  const sections = SECTIONS.map((s) => (ANALYZERS[s.id] ? ANALYZERS[s.id](root, opts) : notChecked(s.id, s.weight, s.stage)));
+  // Быстрая оценка (рейтинг «все мои») - без сети и без npm audit.
+  const o = Object.assign({}, opts, { ctx: makeContext(root) });
+  if (opts.quick) { o.network = false; o.audit = false; }
+  const sections = SECTIONS.map((s) => (ANALYZERS[s.id] ? ANALYZERS[s.id](root, o) : notChecked(s.id, s.weight, s.stage)));
+  const extras = health.analyze(root, o);
   const findings = sections.flatMap((s) => s.findings.map((f) => Object.assign({ section: s.id }, f)));
   return {
     tool: 'ProjectScore',
@@ -33,6 +41,7 @@ function scoreProject(dir, opts = {}) {
       V: findings.filter((f) => f.level === 'V').length,
     },
     sections,
+    extras,
   };
 }
 

@@ -35,16 +35,47 @@ const MUTANTS = [
   { name: 'docs: status badge not checked', file: 'src/core/analyzers/docs.js', from: "if (!all.some(isStatus)) found.push(", to: "if (false) found.push(", test: T('docs-fixtures') },
   { name: 'docs: license file not checked', file: 'src/core/analyzers/docs.js', from: 'return files.some((f) => /^licen[cs]e(\\.(md|txt))?$/i.test(f));', to: 'return true;', test: T('docs-fixtures') },
   { name: 'docs: CHANGELOG version anywhere in text', file: 'src/core/analyzers/docs.js', from: "if (/^\\s*#{1,6}\\s/.test(p.s)) headings.push(p.s);", to: 'headings.push(p.s);', test: T('docs-laws') },
-  { name: 'docs: InstallAll without tags required', file: 'src/core/analyzers/docs.js', from: "if (tags.length === 0) return { status: check('installall', 'na', 'not-released'), findings: [] };", to: '', test: T('docs-fixtures') },
-  { name: 'docs: InstallAll repo name not matched', file: 'src/core/analyzers/docs.js', from: 'if (repos.some(listed)) return', to: 'if (repos.every(listed) && false) return', test: T('docs-laws') },
-  { name: 'docs: missing InstallAll counted as fail', file: 'src/core/analyzers/docs.js', from: "if (list === null) return { status: check('installall', 'skip', 'no-installall'), findings: [] };", to: "if (list === null) return { status: check('installall', 'fail'), findings: [finding('B', 'rules.installall', { params: { repo: '?' } })] };", test: T('docs-laws') },
+  { name: 'build: InstallAll without tags required', file: 'src/core/analyzers/build.js', from: "if (tags.length === 0) return { status: check('installall', 'na', 'not-released'), findings: [] };", to: '', test: T('docs-fixtures') },
+  { name: 'build: InstallAll repo name not matched', file: 'src/core/analyzers/build.js', from: 'if (repos.some(listed)) return', to: 'if (repos.every(listed) && false) return', test: T('build') },
+  { name: 'build: missing InstallAll counted as fail', file: 'src/core/analyzers/build.js', from: "if (list === null) return { status: check('installall', 'skip', 'no-installall'), findings: [] };", to: "if (list === null) return { status: check('installall', 'fail'), findings: [finding('B', 'rules.installall', { params: { repo: '?' } })] };", test: T('build') },
   // Версии и файлы
   { name: 'versions: #ifndef fallback compared', file: 'src/core/versions.js', from: 'if (m && !guard.includes(m[1]))', to: 'if (m)', test: T('docs-fixtures') },
-  { name: 'versions: installer never compared', file: 'src/core/versions.js', from: "if (!apps.some((a) => a.version === inst.version)) {", to: 'if (false) {', test: T('docs-laws') },
+  { name: 'versions: installer never compared', file: 'src/core/versions.js', from: "if (!apps.some((a) => a.version === inst.version)) {", to: 'if (false) {', test: T('build') },
   { name: 'versions: test projects counted', file: 'src/core/versions.js', from: 'if (FIXTURE_RE.test(f) || VENDOR_RE.test(f) || isTestPath(f)) continue;', to: 'if (FIXTURE_RE.test(f) || VENDOR_RE.test(f)) continue;', test: T('docs-fixtures') },
   { name: 'versions: lock file not compared', file: 'src/core/versions.js', from: "if (pkg.version !== lock.version) problems.push(", to: 'if (false) problems.push(', test: T('docs-fixtures') },
   { name: 'versions: pyproject not compared', file: 'src/core/versions.js', from: 'if (!mods.some((m) => m.version === py.version)) {', to: 'if (false) {', test: T('docs-fixtures') },
   { name: 'files: untracked files counted in a git repo', file: 'src/core/files.js', from: '  if (isGitRepo(dir)) {\n    const out = git(dir', to: '  if (false) {\n    const out = git(dir', test: T('docs-laws') },
+  // Безопасность и личное (этап 2)
+  { name: 'security: GitHub tokens not recognised', file: 'src/core/analyzers/security.js', from: "  { kind: 'GitHub', re: /\\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{50,})/ },\n", to: '', test: T('security') },
+  { name: 'security: ignore mark not honoured', file: 'src/core/analyzers/security.js', from: 'if (s.includes(IGNORE_MARK) || s.length > 4000) continue;', to: 'if (s.length > 4000) continue;', test: T('security') },
+  { name: 'security: fixtures scanned', file: 'src/core/analyzers/security.js', from: '  if (FIXTURE_RE.test(f) || VENDOR_RE.test(f)) return false;\n  const base', to: '  if (VENDOR_RE.test(f)) return false;\n  const base', test: T('security') },
+  { name: 'security: secret still in a file reported twice', file: 'src/core/analyzers/security.js', from: 'if (current.has(key) || seen.has(key)) continue;', to: 'if (seen.has(key)) continue;', test: T('security') },
+  { name: 'security: published project personal data only V', file: 'src/core/analyzers/security.js', from: "findings.push(finding(published ? 'B' : 'V', 'security.personal', {", to: "findings.push(finding('V', 'security.personal', {", test: T('security') },
+  { name: 'security: history secret of a published project only B', file: 'src/core/analyzers/security.js', from: "findings.push(finding(published ? 'A' : 'B', 'security.secretHistory',", to: "findings.push(finding('B', 'security.secretHistory',", test: T('security') },
+  { name: 'security: low entropy counted as a secret', file: 'src/core/analyzers/security.js', from: 'return entropy(v) >= 3.5;', to: 'return true;', test: T('security') },
+  { name: 'security: placeholders counted as secrets', file: 'src/core/analyzers/security.js', from: '  if (PLACEHOLDER_RE.test(v)) return false;\n', to: '', test: T('security') },
+  { name: 'security: github-main authors not checked', file: 'src/core/analyzers/security.js', from: 'if (text.includes(w.s)) findings.push(', to: 'if (false) findings.push(', test: T('security') },
+  { name: 'security: high npm vulnerabilities only B', file: 'src/core/analyzers/security.js', from: "if (total.critical + total.high > 0) findings.push(finding('A', 'security.audit', { params }));", to: "if (total.critical > 0) findings.push(finding('A', 'security.audit', { params }));", test: T('security') },
+  { name: 'private: LAN address inside a longer number', file: 'src/core/private.js', from: "{ kind: 'lan', re: new RegExp(`(^|[^0-9.])${LAN_SRC}(?![0-9])`) },", to: "{ kind: 'lan', re: new RegExp(`${LAN_SRC}`) },", test: T('security') },
+  { name: 'private: SteamID64 base wrong', file: 'src/core/private.js', from: 'const STEAM_BASE = 76561197960265728n;', to: 'const STEAM_BASE = 76561197960265729n;', test: T('security') },
+  { name: 'private: example emails kept', file: 'src/core/private.js', from: "const emails = email && !/noreply|example\\.(com|org|invalid)$/i.test(email) ? [email] : [];", to: 'const emails = email ? [email] : [];', test: T('security') },
+  // Сборка и выпуск (этап 2)
+  { name: 'build: code version below the tag missed', file: 'src/core/analyzers/build.js', from: "if (c < 0) return { status: check('tag', 'fail')", to: "if (c < -1) return { status: check('tag', 'fail')", test: T('build') },
+  { name: 'build: oldest code version compared with the tag', file: 'src/core/analyzers/build.js', from: "return maxVersion(sources.filter((s) => s.kind === 'app' && !s.init).map((s) => s.version));", to: "return (sources.filter((s) => s.kind === 'app' && !s.init).map((s) => s.version).sort(cmpVersion)[0]) || null;", test: T('build') },
+  { name: 'build: GitHub behind not noticed', file: 'src/core/analyzers/build.js', from: 'if (cmpVersion(rel, last) < 0) {', to: 'if (false) {', test: T('build') },
+  { name: 'build: red CI counted as green', file: 'src/core/analyzers/build.js', from: "if (state === 'success') return { status: check('ci', 'ok'), findings: [] };", to: "if (state !== 'pending') return { status: check('ci', 'ok'), findings: [] };", test: T('build') },
+  { name: 'build: CI without runs counted', file: 'src/core/analyzers/build.js', from: "if (count === 0) return { status: check('ci', 'skip', 'ci-none'), findings: [] };", to: '', test: T('build') },
+  { name: 'build: any Gitea answer means synced', file: 'src/core/analyzers/build.js', from: 'if (remote && remote === headSha(ctx.root))', to: 'if (remote)', test: T('build') },
+  { name: 'versions: pre-release equals release', file: 'src/core/versions.js', from: '  if (pa.length !== pb.length) return pa.length > pb.length ? -1 : 1;\n', to: '', test: T('build') },
+  // Здоровье и память (этап 2, без баллов)
+  { name: 'health: git status may rewrite the index', file: 'src/core/analyzers/health.js', from: "run('git', ['--no-optional-locks', 'status',", to: "run('git', ['status',", test: T('health') },
+  { name: 'health: vague commits threshold too loose', file: 'src/core/analyzers/health.js', from: 'if (vague.length * 5 < subjects.length)', to: 'if (vague.length * 7 < subjects.length)', test: T('health') },
+  { name: 'health: big files threshold doubled', file: 'src/core/analyzers/health.js', from: 'if (!m || Number(m[1]) < BIG_FILE) continue;', to: 'if (!m || Number(m[1]) < BIG_FILE * 2) continue;', test: T('health') },
+  { name: 'health: fresh branches called forgotten', file: 'src/core/analyzers/health.js', from: 'if (now - Number(ts) * 1000 > 21 * DAY) stale.push(name);', to: 'stale.push(name);', test: T('health') },
+  { name: 'health: merged worktree not noticed', file: 'src/core/analyzers/health.js', from: 'if (old || merged) bad.push(name);', to: 'if (old) bad.push(name);', test: T('health') },
+  { name: 'memory: staleness never noticed', file: 'src/core/analyzers/health.js', from: 'if (lag > 3) {', to: 'if (lag > 100000) {', test: T('health') },
+  { name: 'memory: exact file name not preferred', file: 'src/core/analyzers/health.js', from: 'if (base === `${k}project`) score = Math.max(score, 3);', to: 'if (base === `${k}project`) score = Math.max(score, 2);', test: T('health') },
+  { name: 'memory: catalog line not looked up', file: 'src/core/analyzers/health.js', from: "else if (cat) checks.push(check('catalog', 'ok'));", to: "else if (true) checks.push(check('catalog', 'ok'));", test: T('health') },
   // Проекты и настройки
   { name: 'projects: foreign clones listed', file: 'src/core/projects.js', from: "if (owner !== 'foreign') {", to: 'if (true) {', test: T('projects-settings') },
   { name: 'projects: skip list ignored', file: 'src/core/projects.js', from: 'if (skip.has(r.toLowerCase())) continue;', to: '', test: T('projects-settings') },
@@ -70,7 +101,9 @@ const MUTANTS = [
 // Тяжёлое - с пониженным приоритетом, дети наследуют.
 try { os.setPriority(process.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch { /* не беда */ }
 
-const filter = process.argv[2] || '';
+// --check: только проверить, что каждый образец мутанта встречается в файле ровно один раз.
+const checkOnly = process.argv.includes('--check');
+const filter = process.argv.slice(2).find((a) => !a.startsWith('--')) || '';
 let caught = 0;
 let total = 0;
 const survived = [];
@@ -81,6 +114,7 @@ for (const m of MUTANTS) {
   const orig = fs.readFileSync(file, 'utf8');
   const count = orig.split(m.from).length - 1;
   if (count !== 1) { console.log(`?? ${m.name}: pattern found ${count} times - fix the mutant`); survived.push(m.name); continue; }
+  if (checkOnly) { caught += 1; continue; }
   try {
     fs.writeFileSync(file, orig.replace(m.from, m.to));
     const args = m.app

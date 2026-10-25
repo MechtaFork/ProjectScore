@@ -164,4 +164,18 @@ function compare(sources) {
   return { pairs, problems };
 }
 
-module.exports = { versionSources, compare, fromInstaller, fromPyproject, fromPython, fromCsproj, fromPackageJson, fromLock };
+// Сравнение номеров версий 1.2.10 > 1.2.9; хвост -beta меньше чистой версии.
+function cmpVersion(a, b) {
+  const pa = String(a).split(/[-+]/);
+  const pb = String(b).split(/[-+]/);
+  const na = pa[0].split('.').map(Number);
+  const nb = pb[0].split('.').map(Number);
+  for (let i = 0; i < Math.max(na.length, nb.length); i++) {
+    const d = (na[i] || 0) - (nb[i] || 0);
+    if (d !== 0) return d < 0 ? -1 : 1;
+  }
+  if (pa.length !== pb.length) return pa.length > pb.length ? -1 : 1;
+  return 0;
+}
+
+module.exports = { cmpVersion, versionSources, compare, fromInstaller, fromPyproject, fromPython, fromCsproj, fromPackageJson, fromLock };

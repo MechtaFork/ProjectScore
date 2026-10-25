@@ -125,28 +125,11 @@ test('law: donation service is found in any case and spelling, except with the i
   assert.ok(name.join('').length > 0);
 });
 
-test('law: version check - installer finding exactly when the numbers differ', () => {
-  const arbVer = fc.tuple(fc.nat({ max: 3 }), fc.nat({ max: 3 }), fc.nat({ max: 3 })).map((a) => a.join('.'));
-  fc.assert(fc.property(arbVer, arbVer, (app, inst) => {
-    const r = docs.checkVersions([
-      { kind: 'app', file: 'src/A.csproj', line: 4, version: app, dir: 'src' },
-      { kind: 'installer', file: 'installer/A.iss', line: 2, version: inst, dir: 'installer' },
-    ]);
-    assert.strictEqual(r.findings.length, app === inst ? 0 : 1);
-    if (app !== inst) {
-      assert.strictEqual(r.findings[0].level, 'A');
-      assert.strictEqual(r.findings[0].file, 'installer/A.iss');
-      assert.strictEqual(r.findings[0].line, 2);
-    }
-  }), RUNS);
-});
-
 test('law: read only - analysing a real git repo changes nothing, .git included', () => {
   const dir = fixtureRepo('installable', ['v1.0.0']);
   try {
     const before = treeHash(dir);
     docs.analyze(dir, {});
-    docs.analyze(dir, { installAllFile: path.join(dir, 'missing.ps1') });
     assert.strictEqual(treeHash(dir), before);
   } finally { rm(path.dirname(dir)); }
 });
@@ -158,50 +141,6 @@ test('git repo: only tracked files count, tags become versions for CHANGELOG', (
     const r = docs.analyze(dir, {});
     assert.deepStrictEqual(r.findings.map((f) => `${f.rule}|${f.params.version || ''}`), ['docs.changelog.version|1.0.0']);
   } finally { rm(path.dirname(dir)); }
-});
-
-test('InstallAll: released program with an installer must be listed', () => {
-  const dir = fixtureRepo('installable', ['v1.0.0']);
-  const lists = tmpDir();
-  try {
-    const yes = path.join(lists, 'yes.ps1');
-    const no = path.join(lists, 'no.ps1');
-    fs.writeFileSync(yes, "$Apps = @(\n  @{ Name = 'Fake'; Repo = 'FakeApp'; Asset = 'x' }\n)\n");
-    fs.writeFileSync(no, "$Apps = @(\n  @{ Name = 'Other'; Repo = 'OtherApp'; Asset = 'x' }\n)\n");
-    const ok = docs.analyze(dir, { installAllFile: yes });
-    assert.strictEqual(ok.checks.find((c) => c.id === 'installall').status, 'ok');
-    const bad = docs.analyze(dir, { installAllFile: no });
-    assert.strictEqual(bad.checks.find((c) => c.id === 'installall').status, 'fail');
-    assert.deepStrictEqual(bad.findings.map((f) => f.rule), ['rules.installall']);
-    assert.strictEqual(bad.findings[0].params.repo, 'FakeApp');
-    const none = docs.analyze(dir, { installAllFile: path.join(lists, 'missing.ps1') });
-    assert.strictEqual(none.checks.find((c) => c.id === 'installall').status, 'skip');
-    assert.strictEqual(none.score, 100, 'not checked is not a minus');
-  } finally { rm(path.dirname(dir)); rm(lists); }
-});
-
-test('InstallAll: repo name from a github remote when there is no publish.conf; no name - not checked', () => {
-  const dir = fixtureRepo('installable', ['v1.0.0']);
-  const lists = tmpDir();
-  try {
-    fs.rmSync(path.join(dir, 'tools'), { recursive: true });
-    git(dir, 'commit', '-qam', 'no conf');
-    const list = path.join(lists, 'l.ps1');
-    fs.writeFileSync(list, "@{ Repo = 'FromRemote' }\n");
-    assert.strictEqual(docs.analyze(dir, { installAllFile: list }).checks.find((c) => c.id === 'installall').status, 'skip');
-    git(dir, 'remote', 'add', 'github', 'https://github.com/someone/FromRemote.git');
-    assert.strictEqual(docs.analyze(dir, { installAllFile: list }).checks.find((c) => c.id === 'installall').status, 'ok');
-  } finally { rm(path.dirname(dir)); rm(lists); }
-});
-
-test('installable: electron-builder targets count as an installer', () => {
-  const dir = tmpDir();
-  try {
-    writeFiles(dir, { 'package.json': JSON.stringify({ name: 'x', version: '1.0.0', build: { win: { target: ['nsis'] } } }) });
-    assert.strictEqual(docs.isInstallable(dir, ['package.json']), true);
-    writeFiles(dir, { 'package.json': JSON.stringify({ name: 'x', version: '1.0.0' }) });
-    assert.strictEqual(docs.isInstallable(dir, ['package.json']), false);
-  } finally { rm(dir); }
 });
 
 test('README only in Russian or only in English without README.md - the other language is asked for', () => {
