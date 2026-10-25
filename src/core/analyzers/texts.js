@@ -27,7 +27,7 @@ const TYPO_RE = new RegExp(`(?<![\\p{L}])(${Object.keys(TYPOS).join('|')})\\p{L}
 const PLURAL_RE = /(\$\{[^}]+\}|\{\w+\}|%d|\{\d\})\s+(файлов|проектов|тестов|строк|минут|секунд|часов|дней|ошибок|штук|игр|ходов|очков|баллов|мест|находок|модов|коммитов|раз|правок|запусков|кадров|точек|слов)(?![\p{L}])/u;
 // Дробное число с точкой и единица измерения в русской строке (1.5 МБ -> 1,5 МБ).
 const RU_DOT_RE = /(?<![\d.v])\d+\.\d+\s?(%|МБ|ГБ|КБ|мс|сек|мин|м\b|км|с\b|раз|px|пикс)/;
-const TO_FIXED_RE = /toFixed\(\d\)\}?\s*\$?\{?\s*['"`]?\s*(%|МБ|ГБ|КБ|мс|сек|мин)/;
+const TO_FIXED_RE = /toFixed\(\d\)\}?\s*\$?\{?\s*['"`]?\s*(%|МБ|ГБ|КБ|мс|сек|мин)/; // projectscore: ignore
 const UI_TEXT_FILE = /(^|\/)(i18n|l10n|locales?|lang|langs|strings|texts|messages|translations?)(\/|\.|_|-)|\.(xaml|resx)$/i;
 const CYR = /[Ѐ-ӿ]/;
 
