@@ -159,6 +159,22 @@ test('cli: serve starts the server on the given port', async () => {
   } finally { r.server.close(); }
 });
 
+test('cli: second serve on a busy port - our server is reused, a foreign one is an error', async () => {
+  const a = io();
+  const r = await main(['serve', '--port', String(port)], a.io, { PROJECTSCORE_DATA: root });
+  assert.strictEqual(r.code, 0);
+  assert.strictEqual(r.server, undefined);
+  assert.match(a.o.out, /already runs/);
+  const foreign = http.createServer((q, s) => { s.writeHead(200); s.end('hello'); });
+  await new Promise((ok) => foreign.listen(0, '127.0.0.1', ok));
+  try {
+    const b = io();
+    const r2 = await main(['serve', '--port', String(foreign.address().port)], b.io, { PROJECTSCORE_DATA: root });
+    assert.strictEqual(r2.code, 2);
+    assert.match(b.o.err, /EADDRINUSE/);
+  } finally { foreign.close(); }
+});
+
 test('cli: serve tells about a broken settings file', async () => {
   const d = tmpDir();
   try {

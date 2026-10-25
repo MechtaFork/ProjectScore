@@ -221,7 +221,7 @@
       const checks = el('ul', 'checks');
       for (const c of s.checks) {
         const li = el('li');
-        const mark = el('span', `mark ${c.status}`, { ok: '✓', fail: '✗', skip: '?', na: '-' }[c.status]);
+        const mark = el('span', `mark ${c.status}`, { ok: '✓', fail: '✗', skip: '?', na: '○' }[c.status]);
         mark.title = t(`status.${c.status}`);
         mark.setAttribute('aria-label', t(`status.${c.status}`));
         const txt = el('span', 'c-text', t(`check.${c.id}`));

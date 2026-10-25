@@ -72,7 +72,20 @@ async function main(argv, io = { out: (s) => process.stdout.write(s), err: (s) =
   if (args._[0] === 'serve') {
     const { start } = require('./server/server');
     const port = Number.isInteger(args.port) && args.port >= 0 ? args.port : settings.port;
-    const server = await start(Object.assign({}, settings, { port, problem }));
+    let server;
+    try {
+      server = await start(Object.assign({}, settings, { port, problem }));
+    } catch (e) {
+      // Порт занят: если там уже наш сервер (второй двойной щелчок по bat) - просто открыть страницу.
+      const url = `http://127.0.0.1:${port}/`;
+      if (e.code === 'EADDRINUSE' && await isOurs(port)) {
+        io.out(`ProjectScore already runs: ${url}\n`);
+        if (args.open) openBrowser(url);
+        return { code: 0 };
+      }
+      io.err(`port ${port}: ${e.code || e.message}\n`);
+      return { code: 2 };
+    }
     const url = `http://127.0.0.1:${server.address().port}/`;
     io.out(`ProjectScore: ${url}\n`);
     if (problem) io.out(`settings.json: ${problem}, defaults used\n`);
@@ -89,6 +102,21 @@ async function main(argv, io = { out: (s) => process.stdout.write(s), err: (s) =
   }
   io.out(args.json ? `${JSON.stringify(report, null, 1)}\n` : `${text(report, args.lang)}\n`);
   return { code: 0, report };
+}
+
+// Отвечает ли на порту сервер ProjectScore.
+function isOurs(port) {
+  return new Promise((resolve) => {
+    const req = require('http').get({ host: '127.0.0.1', port, path: '/api/state', headers: { Host: `127.0.0.1:${port}` }, timeout: 2000 }, (res) => {
+      let body = '';
+      res.on('data', (c) => { body += c; });
+      res.on('end', () => {
+        try { resolve(res.statusCode === 200 && typeof JSON.parse(body).version === 'string'); } catch { resolve(false); }
+      });
+    });
+    req.on('timeout', () => req.destroy());
+    req.on('error', () => resolve(false));
+  });
 }
 
 /* c8 ignore start - открывает настоящий браузер, в тестах не зовётся */

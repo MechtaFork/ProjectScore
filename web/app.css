@@ -3,6 +3,7 @@
 * { box-sizing: border-box; }
 
 html, body { margin: 0; min-height: 100%; }
+html { background-color: var(--app-base); }
 
 body {
   font: 15px/1.45 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
@@ -85,7 +86,7 @@ button, input { font: inherit; color: inherit; }
 .projects .p-rel { display: block; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 .side .empty { color: var(--muted); margin: 10px 0 0; }
 
-.content { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.content, #result { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 
 .score-form label { display: block; font-weight: 600; margin-bottom: 6px; }
 .row { display: flex; gap: 8px; align-items: stretch; }
@@ -115,7 +116,7 @@ button, input { font: inherit; color: inherit; }
 .sections { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .sec { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; }
 .sec .name { font-weight: 600; overflow-wrap: anywhere; }
-.sec .name small { color: var(--muted); font-weight: 400; font-size: 13px; margin-left: 6px; }
+.sec .name small { color: var(--muted); font-weight: 400; font-size: 13px; margin-left: 6px; white-space: nowrap; }
 .sec .val { font-weight: 700; text-align: right; }
 .sec .val.none { font-weight: 400; color: var(--muted); font-size: 13px; }
 .bar { grid-column: 1 / -1; height: 8px; border-radius: 4px; background: var(--bar-track); overflow: hidden; }
@@ -154,4 +155,6 @@ button, input { font: inherit; color: inherit; }
   .big { font-size: 38px; }
   .panel { padding: 12px; }
   .checks { grid-template-columns: minmax(0, 1fr); }
+  .sec .val.none { grid-column: 1 / -1; text-align: left; }
+  .summary { gap: 12px; }
 }

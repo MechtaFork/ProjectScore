@@ -1,0 +1,30 @@
+# Проверки на домашней Gitea, на раннере ПК (метка windows), как в соседних репо.
+# Законы ядра, сервера и консоли (node:test + fast-check) и пороги покрытия по ветвям:
+# весь код без окон (src/) >= 80 %, ядро (src/core) >= 90 %. Законы страницы
+# (npm run test:app, headless Chromium) и мутанты (npm run mutate) - только локально:
+# раннер стоит на ПК Алексея, браузер там лишний раз не запускаем.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  tests:
+    name: Tests
+    runs-on: windows
+    timeout-minutes: 20
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Node dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Laws (node:test + fast-check)
+        run: npm test
+      - name: Branch coverage, all code without windows >= 80 %
+        run: npm run test:cov
+      - name: Branch coverage, core >= 90 %
+        run: npm run test:cov-core

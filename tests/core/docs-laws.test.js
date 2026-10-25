@@ -93,6 +93,21 @@ test('law: language of a README is decided by words, not by badge URLs', () => {
   }), RUNS);
   assert.strictEqual(docs.langOf('# Title\n\nPlain English text.\n'), 'en');
   assert.strictEqual(docs.langOf(''), 'en');
+  // Подписи значков тоже не слова README: длинные английские подписи не делают русский файл английским.
+  const longAlt = Array.from({ length: 6 }, (_, i) => `[![Built with Claude Code and a long English badge caption number ${i}](https://img.shields.io/badge/x-y-blue)](https://example.com/${i})`).join(' ');
+  assert.strictEqual(docs.langOf(['# Проект', '', 'Короткое описание.', '', longAlt, ''].join('\n')), 'ru');
+});
+
+test('CHANGELOG: a version counts only as a heading, not as a word in the text', () => {
+  const d = tmpDir();
+  try {
+    writeFiles(d, { 'CHANGELOG.md': '# Changes\n\n## 1.0.0\n\n- works since 2.0.0 too\n- see v2.0.0 notes\n' });
+    const r = docs.checkChangelog(d, ['CHANGELOG.md'], ['1.0.0', '2.0.0']);
+    assert.deepStrictEqual(r.findings.map((f) => f.params.version), ['2.0.0']);
+    writeFiles(d, { 'CHANGELOG.md': '# Changes\n\n### v2.0.0 - 25.10\n\n## 1.0.0 / 0.9.0\n' });
+    assert.deepStrictEqual(docs.checkChangelog(d, ['CHANGELOG.md'], ['1.0.0', '2.0.0', '0.9.0']).findings, []);
+    assert.strictEqual(docs.checkChangelog(d, ['CHANGELOG.md'], ['2.0']).findings.length, 1, '2.0 is not 2.0.0');
+  } finally { rm(d); }
 });
 
 test('law: donation service is found in any case and spelling, except with the ignore mark', () => {
