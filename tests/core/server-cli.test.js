@@ -133,7 +133,7 @@ test('cli: text in Russian and English names sections, findings and checks', asy
   assert.match(a.o.out, /Оформление \(5\): 100\/100/);
   assert.match(a.o.out, /Сборка и выпуск \(10\): 70\/100/);
   assert.match(a.o.out, /\[А\] installer\/App\.iss:3/);
-  assert.match(a.o.out, /не проверено - будет на этапе 6/);
+  assert.match(a.o.out, /Код \(20\): не проверено/);
   const b = io();
   await main([path.join(FIXTURES, 'empty'), '--lang', 'en'], b.io, { PROJECTSCORE_DATA: root });
   assert.match(b.o.out, /Docs \(5\): 55\/100/);

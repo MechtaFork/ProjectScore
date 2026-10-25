@@ -114,6 +114,11 @@ async function analyze(root, opts = {}) {
     result.ran = !!parsed.summary;
     result.summary = parsed.summary;
     result.tests = parsed.tests;
+    // Предупреждения сборки (для раздела «Код»): одно место - одно предупреждение.
+    const warn = new Map();
+    for (const m of String(r.stdout).matchAll(/^\s*(.+?\(\d+,\d+\)):\s+warning\s+([A-Z]+\d+)/gm)) warn.set(`${m[1]}|${m[2]}`, m[2]);
+    result.warnings = warn.size;
+    result.warningCodes = [...warn.values()];
     result.slow = parsed.tests.filter((t) => t.time >= 5).sort((a, b) => b.time - a.time).slice(0, 10).map((t) => ({ name: t.name, time: Math.round(t.time * 10) / 10 }));
     if (!result.ran || (parsed.summary && parsed.summary.failed > 0)) result.output = `${r.stdout}\n${r.stderr}`.slice(-4000);
     if (!result.ran && /error\s+(CS|MSB|NU)\d+/.test(r.stdout)) result.notes.push('build-failed');

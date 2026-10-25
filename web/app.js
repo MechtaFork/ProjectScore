@@ -243,10 +243,22 @@
     if (covRuns.length) box.append(renderCoverage(covRuns));
 
     for (const s of r.sections.filter((x) => x.checks.length > 0)) {
-      box.append(details(`${t(`section.${s.id}`)}: ${t('result.checks')}`, s, { details: s.id }));
+      const p = details(`${t(`section.${s.id}`)}: ${t('result.checks')}`, s, { details: s.id });
+      if (s.id === 'code' && s.tiles && s.tiles.length) p.append(renderTiles(s.tiles));
+      box.append(p);
     }
     for (const x of Object.values(r.extras || {})) {
       box.append(details(`${t(`extra.${x.id}`)} (${t('result.noScore')})`, x, { extra: x.id }));
+    }
+    fitTileLabels();
+  }
+
+  // Подпись плитки, которая не влезает целиком, убирается (имя остаётся во всплывающей подсказке):
+  // обрезанный текст Алексей считает браком.
+  function fitTileLabels() {
+    for (const s of document.querySelectorAll('.tile-name')) {
+      const tile = s.parentElement;
+      if (s.scrollWidth > s.clientWidth + 1 || s.offsetWidth > tile.clientWidth || tile.scrollHeight > tile.clientHeight + 1) s.remove();
     }
   }
 
@@ -327,6 +339,43 @@
   async function cancelRun() {
     if (!state.job || !state.job.id) return;
     try { await fetch(`/api/jobs/${state.job.id}/cancel`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); } catch (e) { /* ответит опрос */ }
+  }
+
+  // ---------- Плитки сложных мест (раздел «Код») ----------
+  // Площадь - строки файла, цвет - сложность самой сложной функции, а если был прогон
+  // тестов - покрытие (слабо покрыто = красное). Плитки - HTML, чтобы подписи читались.
+  function tileColor(t) {
+    if (t.coverage !== null && t.coverage !== undefined) return t.coverage >= 80 ? 'var(--good)' : t.coverage >= 50 ? 'var(--mid)' : 'var(--bad)';
+    return t.complexity <= 10 ? 'var(--good)' : t.complexity <= 25 ? 'var(--mid)' : 'var(--bad)';
+  }
+
+  function renderTiles(tiles) {
+    const wrap = el('div', 'tiles-wrap');
+    const anyCov = tiles.some((x) => x.coverage !== null && x.coverage !== undefined);
+    wrap.append(el('h3', null, t('tiles.title')), el('p', 'hint', t(anyCov ? 'tiles.hintCov' : 'tiles.hint')));
+    const box = el('div', 'tiles');
+    box.setAttribute('role', 'list');
+    const narrow = window.innerWidth < 760;
+    const W = 100;
+    const H = narrow ? 120 : 45;
+    const shown = tiles.slice(0, 80);
+    for (const r of window.PSCharts.treemap(shown.map((x) => Object.assign({ value: x.lines }, x)), W, H)) {
+      const d = el('div', 'tile');
+      d.setAttribute('role', 'listitem');
+      d.style.left = `${r.x}%`;
+      d.style.top = `${(r.y / H) * 100}%`;
+      d.style.width = `${r.w}%`;
+      d.style.height = `${(r.h / H) * 100}%`;
+      d.style.setProperty('--tile', tileColor(r.item));
+      const info = t('tiles.info', { file: r.item.file, lines: r.item.lines, cx: r.item.complexity, cov: r.item.coverage === null || r.item.coverage === undefined ? '-' : `${r.item.coverage} %`, ch: r.item.changes });
+      d.title = info;
+      d.setAttribute('aria-label', info);
+      if (r.w > (narrow ? 22 : 9) && (r.h / H) * 100 > (narrow ? 9 : 16)) d.append(el('span', 'tile-name', r.item.file.split('/').pop()));
+      box.append(d);
+    }
+    box.style.paddingBottom = narrow ? '120%' : '45%';
+    wrap.append(box);
+    return wrap;
   }
 
   // ---------- Карта покрытия ----------
@@ -454,6 +503,12 @@
     document.addEventListener('click', (e) => { if (!e.target.closest('.theme-picker')) closeThemeMenu(); });
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && !$('theme-menu').hidden) { closeThemeMenu(); $('theme-btn').focus(); }
+    });
+    // Плитки и подписи считаются под ширину окна: окно изменилось - перерисовать.
+    let resizeTimer = null;
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => { if (state.report) renderResult(); }, 150);
     });
     $('filter').addEventListener('input', (e) => { state.filter = e.target.value; renderProjects(); });
     $('score-form').addEventListener('submit', (e) => { e.preventDefault(); score($('path').value); });
