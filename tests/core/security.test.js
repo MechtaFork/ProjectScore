@@ -183,7 +183,7 @@ test('markers: privateName list, example emails dropped, Steam ids long and shor
     assert.deepStrictEqual(m.steam, ['42424242', String(76561197960265728n + 42424242n)]);
     assert.deepStrictEqual(priv.steamIds(path.join(steam, 'none')), []);
     assert.strictEqual(priv.steamIds(null).length, 0);
-    git(dir, 'config', 'publish.privatePath', 'D:/Drive/Person');
+    git(dir, 'config', 'publish.privatePath', ['D:', 'Drive', 'Person'].join('/'));
     const p = priv.patterns(priv.markers(dir, { steamDir: null })).find((x) => x.kind === 'path');
     assert.ok(p.re.test(DRIVE), 'backslashes match a slash path');
   } finally { rm(dir); rm(steam); }

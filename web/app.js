@@ -9,7 +9,7 @@
   const THEME_KEY = 'projectscore-theme';
   const LANG_KEY = 'projectscore-lang';
 
-  const state = { lang: 'ru', projects: [], filter: '', report: null, current: null, busy: false, error: null, loading: null, reqId: 0 };
+  const state = { lang: 'ru', projects: [], filter: '', report: null, current: null, busy: false, error: null, loading: null, reqId: 0, job: null, runOpts: { flaky: false, probe: false, mutants: false }, covFile: null, pollMs: 1000 };
   const $ = (id) => document.getElementById(id);
 
   function store(key, value) { try { localStorage.setItem(key, value); } catch (e) { /* приватный режим */ } }
@@ -136,6 +136,7 @@
     state.current = p;
     state.report = null;
     state.loading = p;
+    state.covFile = null;
     renderForm();
     renderProjects();
     renderResult();
@@ -232,10 +233,14 @@
         bar.append(fill);
       }
       li.append(name, val, bar);
+      if (!none && s.note) li.append(el('small', 'sec-note', s.note[L]));
       ul.append(li);
     }
     secs.append(ul);
     box.append(secs);
+    box.append(renderRunPanel());
+    const covRuns = ((r.sections.find((x) => x.id === 'tests') || {}).runs || []).filter((x) => x.files && x.files.length);
+    if (covRuns.length) box.append(renderCoverage(covRuns));
 
     for (const s of r.sections.filter((x) => x.checks.length > 0)) {
       box.append(details(`${t(`section.${s.id}`)}: ${t('result.checks')}`, s, { details: s.id }));
@@ -243,6 +248,160 @@
     for (const x of Object.values(r.extras || {})) {
       box.append(details(`${t(`extra.${x.id}`)} (${t('result.noScore')})`, x, { extra: x.id }));
     }
+  }
+
+  // ---------- Прогон тестов (задача на сервере) ----------
+  function renderRunPanel() {
+    const p = el('div', 'panel run');
+    p.dataset.run = '1';
+    p.append(el('h2', null, t('run.title')), el('p', 'hint', t('run.hint')));
+    const opts = el('div', 'run-opts');
+    for (const k of ['flaky', 'probe', 'mutants']) {
+      const lab = el('label', 'check');
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.checked = !!state.runOpts[k];
+      box.dataset.opt = k;
+      box.addEventListener('change', () => { state.runOpts[k] = box.checked; });
+      lab.append(box, el('span', null, t(`run.${k}`)));
+      opts.append(lab);
+    }
+    p.append(opts);
+    const row = el('div', 'run-row');
+    const job = state.job && state.job.path === state.current ? state.job : null;
+    const active = job && (job.status === 'queued' || job.status === 'running');
+    const go = el('button', 'btn btn-primary', t('run.start'));
+    go.type = 'button';
+    go.id = 'run-start';
+    go.disabled = !!active;
+    go.addEventListener('click', () => startRun());
+    row.append(go);
+    if (active) {
+      const cancel = el('button', 'btn', t('run.cancel'));
+      cancel.type = 'button';
+      cancel.id = 'run-cancel';
+      cancel.addEventListener('click', () => cancelRun());
+      const last = job.steps.length ? job.steps[job.steps.length - 1].step : 'queued';
+      const st = el('span', 'run-status');
+      st.setAttribute('role', 'status');
+      st.append(el('span', 'spinner'), el('span', null, t('run.step', { step: t(`step.${last}`) })));
+      row.append(cancel, st);
+    } else if (job && job.status !== 'done') {
+      row.append(el('span', `run-status ${job.status}`, t(`run.${job.status}`, { msg: job.error || '' })));
+    }
+    p.append(row);
+    return p;
+  }
+
+  async function startRun() {
+    const p = state.current;
+    if (!p) return;
+    try {
+      const r = await fetch('/api/deep', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: p, parts: state.runOpts }) });
+      const data = await r.json();
+      if (!r.ok) { state.job = { path: p, status: 'failed', steps: [], error: data.error || String(r.status) }; renderResult(); return; }
+      state.job = { id: data.id, path: p, status: 'queued', steps: [] };
+      renderResult();
+      pollJob(data.id);
+    } catch (e) {
+      state.job = { path: p, status: 'failed', steps: [], error: e.message };
+      renderResult();
+    }
+  }
+
+  async function pollJob(id) {
+    if (!state.job || state.job.id !== id) return;
+    let j;
+    try { j = await (await fetch(`/api/jobs/${id}`)).json(); } catch (e) { j = null; }
+    if (!state.job || state.job.id !== id) return;
+    if (j) {
+      state.job.status = j.status;
+      state.job.steps = j.steps || [];
+      state.job.error = j.error;
+      if (j.status === 'done' && state.current === state.job.path) state.report = j.result;
+    }
+    renderResult();
+    if (!j || j.status === 'queued' || j.status === 'running') setTimeout(() => pollJob(id), state.pollMs);
+  }
+
+  async function cancelRun() {
+    if (!state.job || !state.job.id) return;
+    try { await fetch(`/api/jobs/${state.job.id}/cancel`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); } catch (e) { /* ответит опрос */ }
+  }
+
+  // ---------- Карта покрытия ----------
+  function pct(c, total) { return total ? Math.round((c / total) * 1000) / 10 : null; }
+
+  function renderCoverage(runs) {
+    const p = el('div', 'panel cov');
+    p.dataset.coverage = '1';
+    p.append(el('h2', null, t('cov.title')), el('p', 'hint', t('cov.hint')));
+    const list = el('ul', 'cov-files');
+    const files = runs.flatMap((r) => r.files.map((f) => Object.assign({ lang: r.lang }, f)));
+    files.sort((a, b) => (pct(a.branches.covered, a.branches.total) ?? 101) - (pct(b.branches.covered, b.branches.total) ?? 101) || a.file.localeCompare(b.file));
+    for (const f of files) {
+      const li = el('li');
+      const b = el('button', 'cov-file');
+      b.type = 'button';
+      b.dataset.file = f.file;
+      if (state.covFile && state.covFile.file === f.file) b.setAttribute('aria-current', 'true');
+      const bp = pct(f.branches.covered, f.branches.total);
+      const lp = pct(f.lines.covered, f.lines.total);
+      const val = el('span', 'cov-val', `${t('cov.branches')} ${bp === null ? '-' : `${bp} %`} · ${t('cov.lines')} ${lp === null ? '-' : `${lp} %`}`);
+      // Цвет - квадратиком рядом, а не цветом текста: жёлтый текст на светлой теме не читается.
+      if (bp !== null) { const dot = el('i', 'cov-dot'); dot.style.background = barColor(bp); val.prepend(dot); }
+      b.append(el('span', 'cov-name mono', f.file), val);
+      if (f.ui) b.append(el('span', 'cov-tag', t('cov.window')));
+      else if (f.core) b.append(el('span', 'cov-tag', t('cov.core')));
+      b.addEventListener('click', () => openFile(f));
+      li.append(b);
+      list.append(li);
+    }
+    p.append(list);
+    if (state.covFile) p.append(renderSource());
+    return p;
+  }
+
+  async function openFile(f) {
+    const root = state.report.project.path;
+    state.covFile = { file: f.file, data: f, text: null, error: null };
+    renderResult();
+    try {
+      const r = await fetch(`/api/source?path=${encodeURIComponent(root)}&file=${encodeURIComponent(f.file)}`);
+      const data = await r.json();
+      if (!state.covFile || state.covFile.file !== f.file) return;
+      if (r.ok) state.covFile.text = data.text; else state.covFile.error = data.error || String(r.status);
+    } catch (e) {
+      if (state.covFile) state.covFile.error = e.message;
+    }
+    renderResult();
+  }
+
+  function renderSource() {
+    const c = state.covFile;
+    const box = el('div', 'cov-source');
+    const head = el('div', 'cov-head');
+    head.append(el('strong', 'mono', c.file));
+    const legend = el('span', 'cov-legend');
+    for (const k of ['hit', 'part', 'miss']) { const s = el('span', `lg lg-${k}`, t(`cov.${k}`)); legend.append(s); }
+    head.append(legend);
+    box.append(head);
+    if (c.error) { box.append(el('p', 'error', t('error.server', { msg: c.error }))); return box; }
+    if (c.text === null) { box.append(el('p', 'hint', t('loading.file'))); return box; }
+    const miss = new Set(c.data.missing || []);
+    const part = new Set(c.data.partial || []);
+    const hit = new Set(c.data.covered || []);
+    const ol = el('ol', 'code mono');
+    c.text.split(/\r?\n/).forEach((line, i) => {
+      const n = i + 1;
+      const cls = miss.has(n) ? 'miss' : part.has(n) ? 'part' : hit.has(n) ? 'hit' : '';
+      const li = el('li', cls ? `ln ${cls}` : 'ln');
+      li.dataset.line = String(n);
+      li.append(el('span', 'num', n), el('span', 'src', line || ' '));
+      ol.append(li);
+    });
+    box.append(ol);
+    return box;
   }
 
   // Панель раздела: что проверено и находки.

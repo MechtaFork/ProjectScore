@@ -23,6 +23,13 @@ test.beforeAll(async () => {
   fixtureRepo('good', ['v1.2.0'], path.join(projects, 'Apps', 'GoodApp'));
   fixtureRepo('dash', [], path.join(projects, 'Apps', 'DashApp'));
   fixtureRepo('version-mismatch', [], path.join(projects, 'Web', 'A_very_long_project_name_that_must_wrap_nicely_in_a_narrow_window'));
+  // Python-проект вне папки проектов (в списке не виден, открывается по пути) - для прогона.
+  writeFiles(path.join(root, 'Elsewhere', 'PyCalc'), {
+    'calc/__init__.py': '', 'calc/core/__init__.py': '',
+    'calc/core/calc.py': ['def clamp(x, lo, hi):', '    if x < lo:', '        return lo', '    if x > hi:', '        return hi', '    return x', ''].join('\n'),
+    'tests/__init__.py': '',
+    'tests/test_calc.py': ['from calc.core.calc import clamp', '', '', 'def test_low():', '    assert clamp(-1, 0, 9) == 0', '', '', 'def test_mid():', '    assert clamp(5, 0, 9) == 5', ''].join('\n'),
+  });
   writeFiles(root, { 'catalog.json': JSON.stringify([{ name: 'GoodApp', title_ru: 'Хороший образец', local: 'Projects\\Apps\\GoodApp' }]) });
   server = await start({ port: 0, projectsRoot: projects, owners: ['ALEXalesha'], skip: [], catalogFile: path.join(root, 'catalog.json'), installAllFile: null, ...QUIET });
   base = `http://127.0.0.1:${server.address().port}/`;
@@ -163,12 +170,13 @@ test('clicking a project scores it: sections with findings, health and memory wi
   await scoreProject(page, 'DashApp');
   await expect(page.locator('#path')).toHaveValue(/DashApp$/);
   await expect(page.locator('.sec[data-section="docs"] .val')).toHaveText('90/100');
-  await expect(page.locator('.sec .val.none')).toHaveCount(4);
-  await expect(page.locator('.sec[data-section="tests"] .val')).toContainText('не проверено - будет на этапе 3');
+  await expect(page.locator('.sec .val.none')).toHaveCount(3);
+  await expect(page.locator('.sec[data-section="code"] .val')).toContainText('не проверено - будет на этапе 6');
+  await expect(page.locator('.sec[data-section="tests"] .val')).toHaveText('70/100');
   await expect(page.locator('.sec[data-section="security"] .val')).toHaveText('100/100');
   await expect(page.locator('.sec[data-section="build"] .val')).toHaveText('100/100');
-  // (90 * 5 + 100 * 15 + 100 * 10) / 30 = 98.3
-  await expect(page.locator('.big')).toHaveText('98');
+  // (70 * 35 + 90 * 5 + 100 * 15 + 100 * 10) / 65 = 83.1
+  await expect(page.locator('.big')).toHaveText('83');
   await expect(page.locator('[data-details="docs"] .finding')).toHaveCount(2);
   await expect(page.locator('[data-details="docs"] .finding .f-where').first()).toHaveText(/README\.md:13|docs\/notes\.md:4/);
   await expect(page.locator('[data-extra="health"] h2')).toHaveText('Здоровье репозитория (без баллов)');
@@ -228,8 +236,9 @@ test('English: texts, findings and sections switch, the choice survives a reload
   await page.locator('#lang').click();
   await expect(page.locator('#submit')).toHaveText('Score');
   await expect(page.locator('.sec[data-section="docs"] .name')).toContainText('Docs');
-  await expect(page.locator('.finding .f-title').first()).toContainText('Long dashes');
-  await expect(page.locator('.sec[data-section="tests"] .val')).toContainText('not checked - comes in stage 3');
+  await expect(page.locator('[data-details="docs"] .finding .f-title').first()).toContainText('Long dashes');
+  await expect(page.locator('.sec[data-section="code"] .val')).toContainText('not checked - comes in stage 6');
+  await expect(page.locator('#run-start')).toHaveText('Run tests');
   expect(await page.evaluate(() => document.documentElement.lang)).toBe('en');
   await page.reload();
   await expect(page.locator('#submit')).toHaveText('Score');
@@ -289,4 +298,51 @@ test('loading: a failed request removes the spinner and shows a clear message', 
   await expect(page.locator('#error')).toHaveText('Сервер не ответил: boom');
   await expect(page.locator('.loading')).toHaveCount(0);
   await expect(page.locator('#result .big')).toHaveCount(0);
+});
+
+const HAVE_PY = require('child_process').spawnSync(process.platform === 'win32' ? 'python' : 'python3', ['-c', 'import pytest, coverage'], { windowsHide: true }).status === 0;
+
+test('run tests: a real Python run fills the coverage map; the file shows hit, partial and missed lines', async ({ page }) => {
+  test.skip(!HAVE_PY, 'no python with pytest and coverage');
+  await open(page);
+  await page.locator('#path').fill(path.join(root, 'Elsewhere', 'PyCalc'));
+  await page.locator('#path').press('Enter');
+  await expect(page.locator('#run-start')).toBeEnabled();
+  await page.evaluate(() => { window.ProjectScoreApp.state.pollMs = 100; });
+  await page.locator('#run-start').click();
+  await expect(page.locator('[data-coverage]')).toBeVisible({ timeout: 60000 });
+  await expect(page.locator('.sec[data-section="tests"] .sec-note')).toHaveCount(0);
+  await page.locator('.cov-file', { hasText: 'calc/core/calc.py' }).click();
+  await expect(page.locator('.code .ln')).toHaveCount(7);
+  await expect(page.locator('.code .ln[data-line="3"]')).toHaveClass(/hit/);
+  await expect(page.locator('.code .ln[data-line="4"]')).toHaveClass(/part/);
+  await expect(page.locator('.code .ln[data-line="5"]')).toHaveClass(/miss/);
+  for (const theme of ['light', 'night']) {
+    for (const size of [{ width: 360, height: 740 }, { width: 1280, height: 800 }]) {
+      await page.setViewportSize(size);
+      await page.evaluate((th) => window.ProjectScoreApp.setTheme(th), theme);
+      await page.locator('[data-coverage]').scrollIntoViewIfNeeded();
+      await page.screenshot({ path: path.join(SHOTS, `coverage-${theme}-${size.width}.png`), fullPage: true });
+      expect(await lookProblems(page)).toEqual([]);
+    }
+  }
+});
+
+test('run tests: progress with a cancel button; cancelled and failed runs say so', async ({ page }) => {
+  await open(page);
+  let status = 'running';
+  await page.route('**/api/deep', (route) => route.fulfill({ status: 202, contentType: 'application/json', body: '{"id":"j777"}' }));
+  await page.route('**/api/jobs/j777', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'j777', status, steps: [{ step: 'tests.run' }], error: status === 'failed' ? 'boom' : null }) }));
+  await page.route('**/api/jobs/j777/cancel', (route) => { status = 'cancelled'; return route.fulfill({ status: 200, contentType: 'application/json', body: '{"cancelled":true}' }); });
+  await scoreProject(page, 'DashApp');
+  await page.evaluate(() => { window.ProjectScoreApp.state.pollMs = 50; });
+  await page.locator('#run-start').click();
+  await expect(page.locator('.run-status')).toContainText('Идёт: прогон');
+  await expect(page.locator('#run-start')).toBeDisabled();
+  await page.locator('#run-cancel').click();
+  await expect(page.locator('.run-status')).toHaveText('Прогон отменён');
+  await expect(page.locator('#run-start')).toBeEnabled();
+  status = 'failed';
+  await page.locator('#run-start').click();
+  await expect(page.locator('.run-status')).toHaveText('Прогон не удался: boom');
 });
