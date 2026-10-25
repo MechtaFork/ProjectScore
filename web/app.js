@@ -9,7 +9,7 @@
   const THEME_KEY = 'projectscore-theme';
   const LANG_KEY = 'projectscore-lang';
 
-  const state = { lang: 'ru', projects: [], filter: '', report: null, current: null, busy: false, error: null, loading: null, reqId: 0, job: null, runOpts: { look: true, flaky: false, probe: false, mutants: false, full: false }, covFile: null, pollMs: 1000 };
+  const state = { lang: 'ru', projects: [], filter: '', report: null, current: null, busy: false, error: null, loading: null, reqId: 0, job: null, runOpts: { look: true, speed: false, flaky: false, probe: false, mutants: false, full: false }, covFile: null, pollMs: 1000 };
   const $ = (id) => document.getElementById(id);
 
   function store(key, value) { try { localStorage.setItem(key, value); } catch (e) { /* приватный режим */ } }
@@ -274,7 +274,7 @@
     p.dataset.run = '1';
     p.append(el('h2', null, t('run.title')), el('p', 'hint', t('run.hint')));
     const opts = el('div', 'run-opts');
-    for (const k of ['look', 'flaky', 'probe', 'mutants', 'full']) {
+    for (const k of ['look', 'speed', 'flaky', 'probe', 'mutants', 'full']) {
       const lab = el('label', 'check');
       const box = document.createElement('input');
       box.type = 'checkbox';

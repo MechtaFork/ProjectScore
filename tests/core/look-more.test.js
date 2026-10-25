@@ -93,3 +93,13 @@ test('web run: a page that fails to load is an error, not a crash', async () => 
     assert.ok(fs.existsSync(d));
   } finally { rm(d); }
 });
+
+test('texts: clean interface strings - every check is fine; ignore marks and one-letter strings are skipped', () => {
+  const d = tmpDir();
+  try {
+    writeFiles(d, { 'web/i18n.js': "const T = {\n  ru: { a: 'Сохранить', b: 'Файлов: {count}', c: 'x' },\n  en: { a: 'Save', b: 'Files: {count}', z: 'Русский' }, // projectscore: ignore\n};\n" });
+    const r = texts.analyze(makeContext(d));
+    assert.deepStrictEqual(r.findings, []);
+    assert.ok(r.checks.every((c) => c.status === 'ok'), JSON.stringify(r.checks.map((c) => c.status)));
+  } finally { rm(d); }
+});

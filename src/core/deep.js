@@ -44,7 +44,13 @@ async function deepScore(dir, opts = {}) {
     const shotsDir = path.join(opts.shotsRoot || path.join(dataDir(opts.env), 'shots'), `${path.basename(root)}-${stamp()}`);
     lookRun = await require('./look/web-run').analyze(root, Object.assign({}, opts, { files: ctx.files, shotsDir }));
   }
-  return scoreProject(root, Object.assign({}, opts, { testRuns, lookRun, deep: parts }));
+  let speedRun = null;
+  if (parts.speed && !(opts.signal && opts.signal.aborted)) {
+    if (opts.onProgress) opts.onProgress('speed.start');
+    const python = require('./tests/python').findPython(root).exe;
+    speedRun = await require('./speed/speed-run').analyze(root, Object.assign({}, opts, { files: ctx.files, read: (f) => ctx.read(f), python }));
+  }
+  return scoreProject(root, Object.assign({}, opts, { testRuns, lookRun, speedRun, deep: parts }));
 }
 
 module.exports = { deepScore, runners };
