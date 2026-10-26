@@ -127,3 +127,20 @@ test('overall refuses a broken section score', () => {
   assert.throws(() => overall([{ id: 'docs', weight: 5, score: 101 }]));
   assert.throws(() => overall([{ id: 'docs', weight: 5, score: NaN }]));
 });
+
+test('«Модели» с весом (Алексей 26.10): без моделей общий балл как был; с моделями их вес добавлен к проверенному и общему, доли семи разделов не меняются, балл между крайними', () => {
+  fc.assert(fc.property(fc.array(fc.integer({ min: 0, max: 100 }), { minLength: SECTIONS.length, maxLength: SECTIONS.length }),
+    fc.integer({ min: 0, max: 100 }), (scores, m) => {
+      const sections = SECTIONS.map((s, i) => ({ id: s.id, weight: s.weight, score: scores[i] }));
+      const plain = overall(sections);
+      const same = overall(sections, []);
+      assert.deepStrictEqual(same, plain);
+      const withM = overall(sections, [{ id: 'models', weight: 10, score: m }]);
+      assert.strictEqual(withM.totalWeight, plain.totalWeight + 10);
+      assert.strictEqual(withM.checkedWeight, plain.checkedWeight + 10);
+      const lo = Math.min(plain.score, m), hi = Math.max(plain.score, m);
+      assert.ok(withM.score >= lo - 1 && withM.score <= hi + 1);
+      const exact = (scores.reduce((a, v, i) => a + v * SECTIONS[i].weight, 0) + m * 10) / 110;
+      assert.strictEqual(withM.score, Math.round(exact));
+    }), RUNS);
+});

@@ -5,7 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const { SECTIONS } = require('./sections');
-const { notChecked } = require('./format');
+const { notChecked, sectionResult } = require('./format');
 const { overall } = require('./score');
 const { makeContext } = require('./context');
 const docs = require('./analyzers/docs');
@@ -18,6 +18,7 @@ const look = require('./analyzers/look');
 const speed = require('./analyzers/speed');
 const cycle = require('./analyzers/cycle');
 const models = require('./analyzers/models');
+const MODELS_WEIGHT = 10;          // «Модели»: вес только у проектов с моделями (Алексей 26.10)
 const { summarize } = require('./summary');
 const { projectVersion } = require('./history');
 const pkg = require('../../package.json');
@@ -55,7 +56,16 @@ function scoreProject(dir, opts = {}) {
   };
   // Требования скилла project-cycle галочками и итог словами (этап 9).
   const mdl = models.analyze(root, o);
-  if (mdl) report.extras.models = mdl;
+  if (mdl) {
+    // «Модели» - с весом MODELS_WEIGHT, но только у проектов, где модели есть (ответ Алексея 26.10)
+    if (mdl.tiles && mdl.tiles.length) {
+      const ms = sectionResult('models', MODELS_WEIGHT, mdl.checks, mdl.findings);
+      mdl.weight = MODELS_WEIGHT;
+      mdl.score = ms.score;
+      report.overall = overall(sections, [ms]);
+    }
+    report.extras.models = mdl;
+  }
   report.extras.cycle = cycle.analyze(root, report, o);
   report.summary = summarize(report);
   return report;
