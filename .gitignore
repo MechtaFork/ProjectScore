@@ -3,3 +3,4 @@ coverage/*
 !coverage/coverage-summary.json
 test-results/
 playwright-report/
+отчёты/
