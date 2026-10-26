@@ -82,7 +82,7 @@ function text(report, lang) {
   return out.join('\n');
 }
 
-const USAGE = 'usage: projectscore <folder> [--json] [--lang en] [--quick] [--deep [--flaky] [--probe] [--mutants] [--full]] | projectscore serve [--port N] [--open]';
+const USAGE = 'usage: projectscore <folder> [--json] [--lang en] [--quick] [--deep [--flaky] [--probe] [--mutants] [--full]] | projectscore all [--full] | projectscore serve [--port N] [--open]';
 
 // io: { out(str), err(str) } - для тестов; serve возвращает сервер.
 async function main(argv, io = { out: (s) => process.stdout.write(s), err: (s) => process.stderr.write(s) }, env = process.env) {
@@ -92,6 +92,19 @@ async function main(argv, io = { out: (s) => process.stdout.write(s), err: (s) =
     return { code: args.help ? 0 : 2 };
   }
   const { settings, problem } = load({ env });
+  if (args._[0] === 'all') {
+    // рейтинг «все мои» из консоли: projectscore all [--full] - с --full тесты каждого проекта (ночной прогон,
+    // ответ Алексея 26.10); строка на проект, итог - в rating(-full)-latest.json данных
+    const rating = require('./core/rating');
+    const res = await rating.rateAll(settings, {
+      full: !!args.full,
+      progress: (step, x) => io.out(`${x.i}/${x.n} ${x.name}\n`),
+    });
+    for (const r of res.rows) io.out(`${r.overall === null ? '-' : r.overall}\t${r.title || r.name}${r.seconds !== undefined ? `\t${r.seconds} с` : ''}\n`);
+    for (const e of res.errors) io.err(`ошибка: ${e.path}: ${e.error}\n`);
+    io.out(`готово: ${res.done} из ${res.total}; файл: ${rating.ratingFile(settings, res.full)}\n`);
+    return { code: res.errors.length ? 1 : 0 };
+  }
   if (args._[0] === 'serve') {
     const { start } = require('./server/server');
     const port = Number.isInteger(args.port) && args.port >= 0 ? args.port : settings.port;

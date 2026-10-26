@@ -36,39 +36,45 @@ function row(p, report) {
   };
 }
 
-function ratingFile(opts = {}) {
-  return path.join(opts.dataDir || dataDir(opts.env), 'rating-latest.json');
+function ratingFile(opts = {}, full = false) {
+  return path.join(opts.dataDir || dataDir(opts.env), full ? 'rating-full-latest.json' : 'rating-latest.json');
 }
 
-// opts: { settings, signal, progress(step, extra), score (для тестов), saveHistory }
+// opts: { settings, signal, progress(step, extra), score (для тестов), saveHistory, full }
+// full - полный прогон: тесты каждого проекта (deepScore, часы) - «ночной прогон по одной кнопке» (ответ Алексея
+// 26.10); итог отдельно от быстрого (rating-full-latest.json), у строки - время прогона.
 async function rateAll(settings, opts = {}) {
   const projects = listProjects(settings);
   const rows = [];
   const errors = [];
-  const score = opts.score || ((dir) => scoreProject(dir, Object.assign({}, settings, { quick: true })));
+  const full = !!opts.full;
+  const quick = (dir) => scoreProject(dir, Object.assign({}, settings, { quick: true }));
+  const deep = (dir) => require('./deep').deepScore(dir, Object.assign({}, settings, { signal: opts.signal, parts: { tests: true } }));
+  const score = opts.score || (full ? deep : quick);
   for (let i = 0; i < projects.length; i++) {
     if (opts.signal && opts.signal.aborted) break;
     const p = projects[i];
     if (opts.progress) opts.progress('rating.project', { i: i + 1, n: projects.length, name: p.title });
     try {
-      const rep = score(p.path);
-      rows.push(row(p, rep));
+      const t0 = Date.now();
+      const rep = await score(p.path);
+      rows.push(Object.assign(row(p, rep), full ? { seconds: Math.round((Date.now() - t0) / 1000) } : {}));
       if (opts.saveHistory !== false) history.save(rep, settings);
     } catch (e) {
       errors.push({ path: p.path, error: String(e.message || e) });
     }
     await new Promise((r) => setImmediate(r));
   }
-  const result = { date: new Date().toISOString(), total: projects.length, done: rows.length, cancelled: !!(opts.signal && opts.signal.aborted), rows, errors };
+  const result = { date: new Date().toISOString(), full, total: projects.length, done: rows.length, cancelled: !!(opts.signal && opts.signal.aborted), rows, errors };
   try {
-    fs.mkdirSync(path.dirname(ratingFile(settings)), { recursive: true });
-    fs.writeFileSync(ratingFile(settings), JSON.stringify(result));
+    fs.mkdirSync(path.dirname(ratingFile(settings, full)), { recursive: true });
+    fs.writeFileSync(ratingFile(settings, full), JSON.stringify(result));
   } catch { /* рейтинг всё равно вернётся странице */ }
   return result;
 }
 
-function lastRating(settings = {}) {
-  try { return JSON.parse(fs.readFileSync(ratingFile(settings), 'utf8')); } catch { return null; }
+function lastRating(settings = {}, full = false) {
+  try { return JSON.parse(fs.readFileSync(ratingFile(settings, full), 'utf8')); } catch { return null; }
 }
 
 module.exports = { rateAll, lastRating, languages, row, ratingFile };

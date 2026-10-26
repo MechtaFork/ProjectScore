@@ -132,6 +132,19 @@ test('rating: every project once, languages, cancel stops; last rating is saved'
     assert.strictEqual(c.rows.length, 0);
     const bad = await rating.rateAll(settings, { score: () => { throw new Error('boom'); }, saveHistory: false });
     assert.strictEqual(bad.errors.length, 2);
+    // полный прогон (ответ Алексея 26.10: «тесты всех ночью по одной кнопке»): оценка может быть асинхронной
+    // (deepScore), у строки - время, итог отдельно от быстрого и быстрый не затирает
+    const quickRows = rating.lastRating(settings).rows.length;
+    const full = await rating.rateAll(settings, {
+      full: true, saveHistory: false,
+      score: async (dir) => scoreProject(dir, { ...settings, quick: true }),
+    });
+    assert.strictEqual(full.full, true);
+    assert.strictEqual(full.rows.length, 2);
+    assert.ok(full.rows.every((x) => Number.isInteger(x.seconds) && x.seconds >= 0));
+    assert.strictEqual(rating.lastRating(settings, true).rows.length, 2);
+    assert.strictEqual(rating.lastRating(settings).rows.length, quickRows);
+    assert.notStrictEqual(rating.ratingFile(settings, true), rating.ratingFile(settings));
   } finally { rm(root); rm(data); }
 });
 

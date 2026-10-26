@@ -6,7 +6,7 @@
 //   POST /api/deep             {"path", "parts", "confirm"} -> задача: тесты, вид, скорость
 //   GET  /api/jobs[/id]        задачи; POST /api/jobs/<id>/cancel - отмена
 //   GET  /api/history?path=    история оценок проекта
-//   POST /api/rate-all         рейтинг «все мои» задачей; GET /api/rating - последний
+//   POST /api/rate-all         рейтинг «все мои» задачей ({full: true} - с тестами всех); GET /api/rating[?full=1] - последний
 //   POST /api/export           {"path", "lang"} -> отчёт Markdown и HTML в папку отчётов
 //   GET  /api/report-file      файл отчёта (только из папки отчётов)
 //   POST /api/import           {"url"} -> git clone во временную папку (задача)
@@ -177,10 +177,11 @@ function handler(settings, getPort, queue = createQueue(), state = { lan: null }
       if (url.pathname === '/api/rate-all') {
         const body = await postJson(req, res, hosts, false);
         if (!body) return null;
-        const job = queue.add('rating', 'rating', ({ signal, progress }) => rating.rateAll(settings, { signal, progress, saveHistory: keepHistory }));
+        const full = !!(body && body.full);          // полный прогон: тесты всех проектов (ответ Алексея 26.10)
+        const job = queue.add(full ? 'rating-full' : 'rating', 'rating', ({ signal, progress }) => rating.rateAll(settings, { signal, progress, saveHistory: keepHistory, full }));
         return send(res, 202, { id: job.id });
       }
-      if (req.method === 'GET' && url.pathname === '/api/rating') return send(res, 200, rating.lastRating(settings) || { rows: [] });
+      if (req.method === 'GET' && url.pathname === '/api/rating') return send(res, 200, rating.lastRating(settings, url.searchParams.get('full') === '1') || { rows: [] });
       if (url.pathname === '/api/export') {
         const body = await postJson(req, res, hosts);
         if (!body) return null;
