@@ -27,7 +27,7 @@ test('отчёт: красные с именами, незаконченный �
   const res = { started: new Date(2026, 9, 26, 22, 16).toISOString(), total: 2, finished: false,
     projects: [{ title: 'Игра', rel: 'AiGames/x', runs: [red], verdict: verdict([red]) }] };
   const md = markdown(res);
-  assert.match(md, /2026\.10\.26 22-16|2026\.10\.26 22:16/);
+  assert.match(md, /26\.10\.2026 22:16/);
   assert.match(md, /Проектов: 1 из 2 \(прогон ещё идёт или оборвался\); красных: 1/);
   assert.match(md, /упали: test_b/);
   assert.doesNotMatch(markdown(Object.assign({}, res, { finished: true })), /ещё идёт/);
