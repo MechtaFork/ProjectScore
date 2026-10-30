@@ -57,8 +57,11 @@ function weaknesses(report, max = 5) {
 // «За что снято»: по разделам - сколько баллов сняло каждое правило (с потолком на правило).
 function lost(report) {
   const out = [];
-  for (const s of report.sections) {
-    if (s.score === null) continue;
+  // «Модели» с весом - тоже раздел общего балла (ревью 30.10, Б18).
+  const mdl = report.extras && report.extras.models;
+  const weighted = mdl && mdl.weight ? [Object.assign({ id: 'models' }, mdl)] : [];
+  for (const s of [...report.sections, ...weighted]) {
+    if (s.score === null || s.score === undefined) continue;
     const rules = Object.entries(s.lost || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
     if (!rules.length) continue;
     out.push({

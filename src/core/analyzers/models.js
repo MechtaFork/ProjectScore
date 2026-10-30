@@ -210,6 +210,30 @@ function passportOf(text) {
   return { metric: 'winrate', value: Math.round(vr * 10) / 10, type: 'game', verdict: verdictV, grows, heldOut: Number(j.eval_rounds) > 0 || !!j.ci95 };
 }
 
+// Паспорт игры на очки (2048: results.{random, corner, novice, medium, strong}.avg_score, eval.seed):
+// сильный уровень против лучшего простого бота (random/corner/greedy). Решение Claude 30.10 (ревью Б8):
+// хорошо - в 2 раза и больше и уровни растут, приемлемо - в 1,2 раза, иначе слабо.
+const BASELINES = new Set(['random', 'corner', 'greedy', 'simple', 'baseline']);
+function scorePassportOf(text) {
+  let j;
+  try { j = JSON.parse(text); } catch { return null; }
+  const res = j && j.results && typeof j.results === 'object' ? j.results : null;
+  if (!res) return null;
+  const names = Object.keys(res).filter((k) => res[k] && typeof res[k].avg_score === 'number');
+  const levels = names.filter((k) => !BASELINES.has(k));
+  const bases = names.filter((k) => BASELINES.has(k));
+  if (!levels.length || !bases.length) return null;
+  const top = res.strong ? 'strong' : levels[levels.length - 1];
+  const base = Math.max(...bases.map((k) => res[k].avg_score));
+  if (!(base > 0)) return null;
+  const ratio = res[top].avg_score / base;
+  const scores = levels.map((k) => res[k].avg_score);
+  const grows = scores.every((s, i) => i === 0 || s >= scores[i - 1]);
+  const verdictV = !grows ? 'weak' : ratio >= 2 ? 'good' : ratio >= 1.2 ? 'ok' : 'weak';
+  const ev = j.eval || {};
+  return { metric: 'score', value: Math.round(res[top].avg_score), ratio: Math.round(ratio * 10) / 10, type: 'game', verdict: verdictV, grows, heldOut: Number(ev.games) > 0 && ev.seed !== undefined };
+}
+
 function list(items, max = 3) {
   return items.slice(0, max).join(', ') + (items.length > max ? ', ...' : '');
 }
@@ -217,7 +241,11 @@ function list(items, max = 3) {
 // Возвращает блок extras.models или null, если моделей нет.
 function analyze(root, opts = {}) {
   const ctx = ctxOf(root, opts);
-  const modelFiles = walk(root).filter((f) => !/(^|\/)(tests?|__tests__)\//.test(f));
+  // Модели в git - главные; файлы из папок под .gitignore (runs/, части паспорта) не считаются, если
+  // в git модели есть (ревью 30.10, Б8: 42 «модели» у 2048 вместо 2).
+  const isModel = (f) => MODEL_EXT.has(path.posix.extname(f).toLowerCase()) && !/(^|\/)(tests?|__tests__)\//.test(f) && !/(^|\/)tests?\/fixtures\//.test(f);
+  const trackedModels = ctx.git ? ctx.files.filter(isModel) : [];
+  const modelFiles = trackedModels.length ? trackedModels : walk(root).filter((f) => !/(^|\/)(tests?|__tests__)\//.test(f));
   if (modelFiles.length === 0) return null;
   const files = ctx.own();
   const docs = files.filter((f) => /(^|\/)(README[^/]*\.md|[^/]*passport[^/]*\.json|[^/]*паспорт[^/]*\.(json|md)|reports?\/[^/]+\.(md|json)|docs\/[^/]+\.md|MODELS?\.md)$/i.test(f));
@@ -242,11 +270,14 @@ function analyze(root, opts = {}) {
     // Паспорт рядом с моделью (<имя>.json или <имя без суффикса уровня>.json) - главнее README.
     const dir = path.posix.dirname(f);
     const baseKey = name.toLowerCase().replace(/_(novice|easy|medium|strong|hard|weak)$/i, '');
-    const pj = [`${dir}/${name}.json`, `${dir}/${baseKey}.json`].find((x) => tracked.has(x) || fs.existsSync(path.join(root, x)));
-    const pass = pj ? passportOf(ctx.read(pj) || (() => { try { return fs.readFileSync(path.join(root, pj), 'utf8'); } catch { return ''; } })()) : null;
+    const near = files.filter((x) => path.posix.dirname(x) === dir && /passport[^/]*\.json$|паспорт[^/]*\.json$/i.test(x));
+    const pj = [`${dir}/${name}.json`, `${dir}/${baseKey}.json`, ...near].find((x) => tracked.has(x) || fs.existsSync(path.join(root, x)));
+    const ptext = pj ? (ctx.read(pj) || (() => { try { return fs.readFileSync(path.join(root, pj), 'utf8'); } catch { return ''; } })()) : '';
+    const pass = pj ? (passportOf(ptext) || scorePassportOf(ptext)) : null;
     if (pass) {
-      pick = { metric: pass.metric, value: pass.value, type: 'game', at: pj };
-      v = { verdict: pass.verdict, ok: 80, good: 95 };
+      // Игра на очки: метрика - во сколько раз сильный уровень лучше простого бота (пороги 1,2 и 2).
+      pick = pass.metric === 'score' ? { metric: 'score ×bot', value: pass.ratio, type: 'game', at: pj } : { metric: pass.metric, value: pass.value, type: 'game', at: pj };
+      v = pass.metric === 'score' ? { verdict: pass.verdict, ok: 1.2, good: 2 } : { verdict: pass.verdict, ok: 80, good: 95 };
       held = pass.heldOut;
     }
     const training = TRAINING_RE.test(readme.split(/\r?\n/).filter((l) => l.toLowerCase().includes(key)).join(' '));
@@ -274,4 +305,4 @@ function analyze(root, opts = {}) {
   return { id: 'models', checks, findings, tiles };
 }
 
-module.exports = { analyze, passportOf, metricsFrom, verdict, npyParams, npzParams, safetensorsParams, RULES };
+module.exports = { analyze, passportOf, scorePassportOf, metricsFrom, verdict, npyParams, npzParams, safetensorsParams, RULES };

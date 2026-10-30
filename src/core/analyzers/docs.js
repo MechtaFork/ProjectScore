@@ -8,7 +8,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { gitTags, readText, lines, FIXTURE_RE, VENDOR_RE } = require('../files');
+const { ownTags, readText, lines, FIXTURE_RE, VENDOR_RE } = require('../files');
 const { finding, check, sectionResult } = require('../format');
 const { section } = require('../sections');
 const { versionSources } = require('../versions');
@@ -220,7 +220,7 @@ function analyze(root, opts = {}) {
   if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) throw new Error(`not a folder: ${root}`);
   const ctx = ctxOf(root, opts);
   const files = ctx.files;
-  const tags = gitTags(root);
+  const tags = ownTags(root);
   const checks = [];
   const findings = [];
 

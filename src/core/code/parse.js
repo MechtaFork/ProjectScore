@@ -13,6 +13,21 @@ const LANGS = {
   '.lua': 'lua',
 };
 
+// Может ли здесь начаться /регулярка/ (а не деление): перед ней знак, скобка или слово-оператор.
+const REGEX_AFTER_WORD = /\b(return|typeof|instanceof|case|do|else|in|of|void|yield|await|delete|throw|new)$/;
+function regexAllowed(out) {
+  let tail = '';
+  for (let k = out.length - 1; k >= 0 && tail.length < 24; k--) {
+    tail = out[k] + tail;
+    if (/\S/.test(out[k])) break;
+  }
+  const t = tail.replace(/\s+$/, '');
+  if (t === '') return true;
+  const last = t[t.length - 1];
+  if (/[(,=:[!&|?{};+\-*%<>~^]/.test(last)) return true;
+  return REGEX_AFTER_WORD.test(t);
+}
+
 // Комментарии и строки заменяются пробелами (переводы строк остаются - номера строк целы).
 function strip(text, lang) {
   const out = [];
@@ -43,6 +58,25 @@ function strip(text, lang) {
         while (j < n && !(text[j] === '"' && text[j + 1] !== '"')) j += text[j] === '"' ? 2 : 1;
         out.push(`""${blank(text.slice(i + 2, j + 1))}`);
         i = j + 1;
+        continue;
+      }
+    }
+    // JS: литерал /регулярки/ - внутри нет строк и ветвлений (ревью 30.10, Б21: обратная кавычка в
+    // /`[^`]*`/ открывала «шаблонную строку» и стирала полфайла, «?» считался ветвлением).
+    if (lang === 'js' && c === '/' && regexAllowed(out)) {
+      let j = i + 1;
+      let cls = false;
+      while (j < n && text[j] !== '\n' && (cls || text[j] !== '/')) {
+        if (text[j] === '\\') { j += 2; continue; }
+        if (text[j] === '[') cls = true;
+        else if (text[j] === ']') cls = false;
+        j++;
+      }
+      if (j < n && text[j] === '/' && j > i + 1) {
+        let k = j + 1;
+        while (k < n && /[a-z]/i.test(text[k])) k++;
+        out.push(`/${blank(text.slice(i + 1, j))}/${text.slice(j + 1, k)}`);
+        i = k;
         continue;
       }
     }
@@ -106,7 +140,7 @@ function pythonFunctions(code) {
   return out;
 }
 
-const JS_FUNC = /(?:\bfunction\s*\*?\s*(\w+)?\s*\([^)]*\)\s*\{)|(?:\b(\w+)\s*[:=]\s*(?:async\s*)?(?:function\b[^{]*|\([^)]*\)\s*=>\s*|\w+\s*=>\s*)\{)|(?:^\s*(?:async\s+|static\s+|get\s+|set\s+)*(\w+)\s*\([^)]*\)\s*\{)/gm;
+const JS_FUNC = /(?:\bfunction\s*\*?\s*(\w+)?\s*\([^)]*\)\s*\{)|(?:(?<![.$\w])(\w+)\s*[:=]\s*(?:async\s*)?(?:function\b[^{]*|\([^)]*\)\s*=>\s*|\w+\s*=>\s*)\{)|(?:^\s*(?:async\s+|static\s+|get\s+|set\s+)*(\w+)\s*\([^)]*\)\s*\{)/gm;
 const CS_FUNC = /(?:^|\n)\s*(?:\[[^\]]*\]\s*)*(?:(?:public|private|protected|internal|static|override|virtual|async|sealed|extern|unsafe|new|partial)\s+)+[\w<>[\],.? ]+?\s+(\w+)\s*(?:<[^>]*>)?\s*\([^;{)]*\)\s*(?:where[^{]*)?\{/g;
 const JS_KEYWORDS = new Set(['if', 'for', 'while', 'switch', 'catch', 'with', 'return', 'function']);
 
@@ -162,7 +196,10 @@ function functions(text, lang) {
     const k = bySize.find((i) => list[i].s <= m.index && m.index < list[i].e);
     if (k !== undefined) cx[k]++;
   }
-  return list.map((f, i) => ({ name: f.name, line: f.line, end: f.end, length: f.end - f.line + 1, complexity: cx[i] }));
+  // Безымянная обёртка на весь файл ((function () { ... })()) - не «длинная функция» (ревью 30.10, В1).
+  const total = code.split('\n').length;
+  return list.map((f, i) => ({ name: f.name, line: f.line, end: f.end, length: f.end - f.line + 1, complexity: cx[i] }))
+    .filter((f) => !(f.name === '(anonymous)' && f.line <= 5 && f.length >= total * 0.8 && total > 20));
 }
 
 // Токены для поиска повторов: [{ t, line }]. Имена и числа остаются как есть - ищем

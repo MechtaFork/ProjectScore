@@ -6,7 +6,7 @@
 // токен только из файла); main на ПК совпадает с Gitea. Без сети - «не проверено».
 
 const path = require('path');
-const { gitTags, FIXTURE_RE, VENDOR_RE } = require('../files');
+const { ownTags, FIXTURE_RE, VENDOR_RE } = require('../files');
 const { finding, check, sectionResult } = require('../format');
 const { section } = require('../sections');
 const { register } = require('../messages');
@@ -190,7 +190,7 @@ function checkSync(ctx, run, opts) {
 function analyze(root, opts = {}) {
   const ctx = ctxOf(root, opts);
   const run = opts.run || runSync;
-  const tags = ctx.git ? gitTags(root) : [];
+  const tags = ctx.git ? ownTags(root) : [];
   const published = isPublished(root, ctx.files);
   const sources = versionSources(root, ctx.files);
   const parts = [

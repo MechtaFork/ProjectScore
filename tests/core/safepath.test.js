@@ -38,15 +38,15 @@ function unlinkDir(link) {
   try { fs.unlinkSync(link); } catch { try { fs.rmdirSync(link); } catch { /* уже нет */ } }
 }
 
-const SECRET = 'SECRET-OUTSIDE-12345';
+const OUTSIDE_MARK = 'outside-marker-text';
 
 test('/api/source: only inside a known project; no way out by .., absolute, other drive, UNC, links, foreign root', async () => {
   const root = tmpDir('ps-src-');
   const outside = tmpDir('ps-src-out-');
-  writeFiles(outside, { 'secret.txt': SECRET, 'sub/secret.txt': SECRET });
+  writeFiles(outside, { 'secret.txt': OUTSIDE_MARK, 'sub/secret.txt': OUTSIDE_MARK });
   const proj = fixtureRepo('good', [], path.join(root, 'Projects', 'Apps', 'Good'));
   const other = path.join(root, 'NotAProject');
-  writeFiles(other, { 'secret.txt': SECRET });
+  writeFiles(other, { 'secret.txt': OUTSIDE_MARK });
   const link = path.join(proj, 'link');
   linkDir(outside, link);
   const server = await start({ ...QUIET, port: 0, projectsRoot: path.join(root, 'Projects'), owners: [], skip: [] });
@@ -70,7 +70,7 @@ test('/api/source: only inside a known project; no way out by .., absolute, othe
     for (const a of attacks) {
       const r = await src(proj, a);
       assert.notStrictEqual(r.status, 200, `escape by ${JSON.stringify(a)}`);
-      assert.ok(!r.text.includes(SECRET), `secret leaked by ${JSON.stringify(a)}`);
+      assert.ok(!r.text.includes(OUTSIDE_MARK), `outside text leaked by ${JSON.stringify(a)}`);
     }
     // Оценённая в этой сессии папка становится известной - её файлы можно смотреть.
     await request(port, { method: 'POST', url: '/api/score', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: other }) });
@@ -113,7 +113,7 @@ test('law: fileInside never returns a path outside the real root (random paths, 
   const root = tmpDir('ps-src-law-');
   const outside = tmpDir('ps-src-law-out-');
   writeFiles(root, { 'a.txt': '1', 'd/b.txt': '2', 'd/e/c.txt': '3' });
-  writeFiles(outside, { 'a.txt': SECRET, 'd/b.txt': SECRET });
+  writeFiles(outside, { 'a.txt': OUTSIDE_MARK, 'd/b.txt': OUTSIDE_MARK });
   const link = path.join(root, 'd', 'out');
   linkDir(outside, link);
   const realRoot = fs.realpathSync.native(root);
@@ -128,7 +128,7 @@ test('law: fileInside never returns a path outside the real root (random paths, 
       if (f === null) return true;
       found++;
       assert.ok(within(f, realRoot), `${rel} -> ${f}`);
-      assert.ok(!fs.statSync(f).isFile() || !fs.readFileSync(f, 'utf8').includes(SECRET), `${rel} read a file outside`);
+      assert.ok(!fs.statSync(f).isFile() || !fs.readFileSync(f, 'utf8').includes(OUTSIDE_MARK), `${rel} read a file outside`);
       return true;
     }), { seed: 3010, numRuns: 1500 });
     assert.ok(found > 0, 'the generator also hits real files inside');

@@ -15,7 +15,7 @@ const { register } = require('../messages');
 const { ctxOf } = require('../context');
 const { runSync } = require('../run');
 const priv = require('../private');
-const { isPublished, branchExists } = require('../repo');
+const { isPublished, branchExists, githubRefs } = require('../repo');
 
 const IGNORE_MARK = 'projectscore: ignore';
 const MAX_SCAN = 1024 * 1024;
@@ -70,12 +70,12 @@ register({
       en: { title: 'Personal data in files: {kind} ({count})', why: 'Personal data does not belong in the code: the project goes to GitHub and the publish script does not clean everything.', fix: 'Replace with a neutral example or read it from settings (lines: {lines}).' },
     },
     'security.githubPersonal': {
-      ru: { title: 'Личное в ветке github-main: {kind}', why: 'Ветка github-main - это то, что лежит на GitHub. Личное там видно всем.', fix: 'Убрать в main, пересобрать ветку скриптом публикации, проверить историю и теги на GitHub.' },
-      en: { title: 'Personal data in the github-main branch: {kind}', why: 'The github-main branch is what lives on GitHub. Personal data there is public.', fix: 'Remove it in main, rebuild the branch with the publish script, check history and tags on GitHub.' },
+      ru: { title: 'Личное в ветке {branch}: {kind}', why: 'Ветка github-main - это то, что лежит на GitHub. Личное там видно всем.', fix: 'Убрать в main, пересобрать ветку скриптом публикации, проверить историю и теги на GitHub.' },
+      en: { title: 'Personal data in the {branch} branch: {kind}', why: 'The github-main branch is what lives on GitHub. Personal data there is public.', fix: 'Remove it in main, rebuild the branch with the publish script, check history and tags on GitHub.' },
     },
     'security.githubAuthor': {
-      ru: { title: 'Личное в авторах коммитов github-main: {kind}', why: 'Почта или имя автора коммита на GitHub видны всем.', fix: 'Пересобрать github-main скриптом публикации (он переписывает авторов).' },
-      en: { title: 'Personal data in github-main commit authors: {kind}', why: 'Commit author email or name on GitHub is public.', fix: 'Rebuild github-main with the publish script (it rewrites authors).' },
+      ru: { title: 'Личное в авторах коммитов {branch}: {kind}', why: 'Почта или имя автора коммита на GitHub видны всем.', fix: 'Пересобрать github-main скриптом публикации (он переписывает авторов).' },
+      en: { title: 'Personal data in {branch} commit authors: {kind}', why: 'Commit author email or name on GitHub is public.', fix: 'Rebuild github-main with the publish script (it rewrites authors).' },
     },
     'security.audit': {
       ru: { title: 'Уязвимые пакеты ({tool}): {summary}', why: 'В зависимостях есть известные уязвимости.', fix: 'Обновить пакеты ({tool}); посмотреть, какие из них попадают в сборку.' },
@@ -94,6 +94,9 @@ register({
   notes: {
     'history-timeout': { ru: 'история слишком большая, не успел за отведённое время', en: 'history too big, did not finish in time' },
     'no-github-branch': { ru: 'нет ветки github-main', en: 'no github-main branch' },
+    'history-too-big': { ru: 'история слишком большая - не прочитана', en: 'history too big - not read' },
+    'history-partial': { ru: 'история большая - прочитана не вся', en: 'history big - read only in part' },
+    'history-error': { ru: 'git не смог прочитать историю', en: 'git could not read the history' },
     'no-npm': { ru: 'нет package-lock.json', en: 'no package-lock.json' },
     'no-python-deps': { ru: 'нет requirements.txt или pyproject.toml', en: 'no requirements.txt or pyproject.toml' },
     'no-pip-audit': { ru: 'pip-audit не установлен', en: 'pip-audit is not installed' },
@@ -183,12 +186,29 @@ function scanHistory(root, current, published, run) {
   const r = run('git', ['-c', 'core.quotepath=off', 'log', '--all', '-E', '-G', SECRETS_ERE, '-p', '-U0', '--no-color', '--no-ext-diff',
     '--format=@@@commit %h'], { cwd: root, timeout: 90000 });
   if (r.timedOut) return { status: 'skip', note: 'history-timeout', findings: [] };
-  if (r.error || r.code !== 0) return { status: 'skip', note: 'no-git', findings: [] };
+  let text = r.stdout;
+  let partial = false;
+  if (r.error === 'ENOBUFS') {
+    // Вывод больше буфера (Хаб: > 64 МБ) - по одному коммиту (ревью 30.10, Б12: раньше писалось «не git-репозиторий»).
+    const list = run('git', ['log', '--all', '-E', '-G', SECRETS_ERE, '--format=%h'], { cwd: root, timeout: 90000 });
+    if (list.timedOut || list.error || list.code !== 0) return { status: 'skip', note: 'history-too-big', findings: [] };
+    const parts = [];
+    const t0 = Date.now();
+    for (const h of list.stdout.split(/\r?\n/).map((s) => s.trim()).filter(Boolean)) {
+      if (Date.now() - t0 > 120000) { partial = true; break; }
+      const one = run('git', ['-c', 'core.quotepath=off', 'log', '-1', '-E', '-G', SECRETS_ERE, '-p', '-U0', '--no-color', '--no-ext-diff', '--format=@@@commit %h', h], { cwd: root, timeout: 30000 });
+      if (one.error || one.code !== 0) { partial = true; continue; }
+      parts.push(one.stdout);
+    }
+    text = parts.join('\n');
+  } else if (r.error || r.code !== 0) {
+    return { status: 'skip', note: /not a git repository/i.test(r.stderr || '') ? 'no-git' : 'history-error', findings: [] };
+  }
   const seen = new Set();
   const findings = [];
   let commit = '';
   let file = '';
-  for (const line of r.stdout.split(/\r?\n/)) {
+  for (const line of text.split(/\r?\n/)) {
     if (line.startsWith('@@@commit ')) { commit = line.slice(10).trim(); continue; }
     if (line.startsWith('+++ ')) { file = line.replace(/^\+\+\+ (b\/)?/, '').trim(); continue; }
     if (!line.startsWith('+') || line.includes(IGNORE_MARK)) continue;
@@ -200,31 +220,39 @@ function scanHistory(root, current, published, run) {
     seen.add(key);
     findings.push(finding(published ? 'A' : 'B', 'security.secretHistory', { file, params: { kind, commit } }));
   }
-  return { status: findings.length ? 'fail' : 'ok', findings };
+  if (findings.length) return { status: 'fail', findings };
+  return partial ? { status: 'skip', note: 'history-partial', findings } : { status: 'ok', findings };
 }
 
 // Ветка github-main: файлы и авторы коммитов.
-function scanGithubBranch(root, marks, pats, run) {
+function scanGithubBranch(root, marks, pats, run, refs = ['github-main']) {
   const findings = [];
-  const r = run('git', ['-c', 'core.quotepath=off', 'grep', '-I', '-n', '-i', '-E', priv.ere(marks), 'github-main', '--'], { cwd: root, timeout: 60000 });
+  for (const ref of refs) findings.push(...scanRef(root, marks, pats, run, ref));
+  return findings;
+}
+
+function scanRef(root, marks, pats, run, ref) {
+  const findings = [];
+  const r = run('git', ['-c', 'core.quotepath=off', 'grep', '-I', '-n', '-i', '-E', priv.ere(marks), ref, '--'], { cwd: root, timeout: 60000 });
   const perFile = new Map();
   if (r.code === 0) {
     for (const line of r.stdout.split(/\r?\n/)) {
-      const m = line.match(/^github-main:(.+?):(\d+):(.*)$/);
+      if (!line.startsWith(`${ref}:`)) continue;
+      const m = line.slice(ref.length).match(/^:(.+?):(\d+):(.*)$/);
       if (!m || !scannable(m[1]) || m[3].includes(IGNORE_MARK)) continue;
       const p = pats.find((x) => x.re.test(m[3]));
       if (!p || perFile.has(m[1])) continue;
       perFile.set(m[1], true);
-      findings.push(finding('A', 'security.githubPersonal', { file: m[1], line: Number(m[2]), params: { kind: KIND_NAMES[p.kind] } }));
+      findings.push(finding('A', 'security.githubPersonal', { file: m[1], line: Number(m[2]), params: { kind: KIND_NAMES[p.kind], branch: ref } }));
     }
   }
   const who = [...marks.emails.map((e) => ({ kind: 'email', s: e.toLowerCase() })), ...marks.names.map((n) => ({ kind: 'name', s: n.toLowerCase() }))];
   if (who.length) {
-    const a = run('git', ['log', 'github-main', '--format=%an%x09%ae%x09%cn%x09%ce'], { cwd: root, timeout: 60000 });
+    const a = run('git', ['log', ref, '--format=%an%x09%ae%x09%cn%x09%ce'], { cwd: root, timeout: 60000 });
     if (a.code === 0) {
       const text = a.stdout.toLowerCase();
       for (const w of who) {
-        if (text.includes(w.s)) findings.push(finding('A', 'security.githubAuthor', { params: { kind: KIND_NAMES[w.kind] } }));
+        if (text.includes(w.s)) findings.push(finding('A', 'security.githubAuthor', { params: { kind: KIND_NAMES[w.kind], branch: ref } }));
       }
     }
   }
@@ -332,10 +360,13 @@ function analyze(root, opts = {}) {
 
   if (!published) {
     checks.push(check('github', 'na', 'not-published'));
-  } else if (!ctx.git || !branchExists(root, 'github-main')) {
+  } else if (!ctx.git || (!githubRefs(root).length && !branchExists(root, 'github-main'))) {
     checks.push(check('github', 'skip', 'no-github-branch'));
   } else {
-    const g = scanGithubBranch(root, marks, pats, run);
+    // То, что на GitHub: ветки remote-tracking репозиториев GitHub (gh-Hub/main ...); локальная
+    // github-main - только если их нет (ревью 30.10, Б14: брошенная локальная github-main = main).
+    const refs = githubRefs(root);
+    const g = scanGithubBranch(root, marks, pats, run, refs.length ? refs : ['github-main']);
     findings.push(...g);
     checks.push(check('github', g.length ? 'fail' : 'ok'));
   }

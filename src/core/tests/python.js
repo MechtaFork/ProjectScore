@@ -11,6 +11,7 @@ const path = require('path');
 const { runAsync } = require('../run');
 const common = require('./common');
 const { settle } = require('./notes');
+const jsStatic = require('./js');
 
 const VENVS = ['.venv', 'venv', 'build_env', '.ci-venv', 'env', '.env'];
 const TEST_FILE_RE = /(^|\/)(test_[^/]*|[^/]*_test)\.py$/;
@@ -62,9 +63,28 @@ function staticScan(files, read) {
   let count = 0;
   let plain = 0;      // функции test_... вне классов - их видит только pytest
   let cases = 0;      // классы unittest.TestCase
-  for (const f of testFiles(files)) {
-    const text = read(f);
-    if (text === null) continue;
+  const checks = /\bassert\b|\.assert\w*\(|pytest\.raises|pytest\.approx|assertRaises|\bexpect\w*\(|\bcheck\w*\(|\bverify\w*\(|self\.fail\(|pytest\.fail\(/;
+  const tf = testFiles(files);
+  const texts = new Map();
+  for (const f of new Set([...tf, ...files.filter((f) => /(^|\/)(conftest|helpers?|support|utils?)[^/]*\.py$/i.test(f) && /(^|\/)tests?\//.test(f))])) {
+    const t = read(f);
+    if (t !== null && t !== undefined) texts.set(f, t);
+  }
+  // Свои помощники с проверкой внутри (ревью 30.10, Б11): вызов - тоже проверка.
+  const helpers = jsStatic.checkingHelpers([...texts.values()], /^([ \t]*)(?:async\s+)?def\s+(\w+)\s*\(/gm, checks, (code, m) => {
+    const lines = code.slice(m.index).split(/\r?\n/);
+    const indent = m[1].length;
+    const body = [];
+    for (let j = 1; j < lines.length; j++) {
+      if (lines[j].trim() === '') continue;
+      if (lines[j].match(/^(\s*)/)[1].length <= indent && !/^\s*[)\]}]/.test(lines[j])) break;
+      body.push(lines[j]);
+    }
+    return body.join('\n');
+  }, 2);
+  for (const f of tf) {
+    const text = texts.get(f);
+    if (text === undefined) continue;
     if (LAWS_RE.test(text)) laws = true;
     const lines = text.split(/\r?\n/);
     for (const l of lines) if (/^class\s+\w+\s*\([^)]*TestCase[^)]*\)/.test(l)) cases++;
@@ -84,8 +104,7 @@ function staticScan(files, read) {
       const decorators = [];
       for (let j = i - 1; j >= 0 && /^\s*@/.test(lines[j]); j--) decorators.push(lines[j]);
       const text2 = body.join('\n');
-      const checks = /\bassert\b|\.assert\w*\(|pytest\.raises|pytest\.approx|assertRaises|\bexpect\w*\(|\bcheck\w*\(|\bverify\w*\(|self\.fail\(|pytest\.fail\(/;
-      if (!checks.test(text2) && !/\byield\b/.test(text2)) empty.push({ file: f, line: i + 1, name: m[3] });
+      if (!checks.test(text2) && !/\byield\b/.test(text2) && !jsStatic.callsHelper(text2, helpers)) empty.push({ file: f, line: i + 1, name: m[3] });
       if (decorators.some((d) => /@(pytest\.mark\.skip|unittest\.skip)\s*(\(|$)/.test(d) && !/skipif|skipUnless|skipIf/.test(d))) skipped.push({ file: f, line: i + 1, name: m[3] });
     }
   }

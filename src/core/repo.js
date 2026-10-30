@@ -30,6 +30,18 @@ function githubRepos(root, files) {
   });
 }
 
+// Ветки remote-tracking репозиториев GitHub (gh-Hub/main, github/main ...): то, что реально на GitHub.
+function githubRefs(root) {
+  const out = [];
+  for (const r of remotes(path.join(root, '.git'))) {
+    if (!/github\.com[/:]/i.test(r.url)) continue;
+    for (const b of ['main', 'master']) {
+      if (git(root, ['rev-parse', '--verify', '-q', `refs/remotes/${r.name}/${b}`]) !== null) { out.push(`${r.name}/${b}`); break; }
+    }
+  }
+  return out;
+}
+
 function isPublished(root, files) {
   return githubRepos(root, files).length > 0;
 }
@@ -81,4 +93,4 @@ function workBranch(root, { minAhead = 5, maxFiles = 10 } = {}) {
   return best ? best.b : null;
 }
 
-module.exports = { githubRepos, isPublished, giteaRepo, branchExists, headSha, currentBranch, lastCommitTime, workBranch, PRIVATE_HOST };
+module.exports = { githubRepos, githubRefs, isPublished, giteaRepo, branchExists, headSha, currentBranch, lastCommitTime, workBranch, PRIVATE_HOST };

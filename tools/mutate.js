@@ -186,7 +186,7 @@ const MUTANTS = [
   { name: 'page: light theme muted text too pale', file: 'web/themes.css', from: '  --muted: rgba(27, 32, 48, 0.76);', to: '  --muted: rgba(27, 32, 48, 0.55);', app: 'tests/app/page.spec.js', grep: 'look law light' },
   { name: 'page: light theme green too light', file: 'web/themes.css', from: '  --good: #087556;', to: '  --good: #0c8a68;', app: 'tests/app/page.spec.js', grep: 'look law light' },
   { name: 'page: result panels stick together', file: 'web/app.css', from: '.content, #result { display: flex;', to: '.content { display: flex;', app: 'tests/app/page.spec.js', grep: 'look law glass 1280' },
-  { name: 'page: no narrow layout', file: 'web/app.css', from: '@media (max-width: 760px) {', to: '@media (max-width: 10px) {', app: 'tests/app/page.spec.js', grep: 'look law glass 360' },
+  { name: 'page: no narrow layout', file: 'web/app.css', from: '@media (max-width: 900px) {', to: '@media (max-width: 10px) {', app: 'tests/app/page.spec.js', grep: 'look law glass 360' },
   { name: 'page: small hint text', file: 'web/app.css', from: '.hint { color: var(--muted); margin: 8px 0 0; font-size: 13px; }', to: '.hint { color: var(--muted); margin: 8px 0 0; font-size: 12px; }', app: 'tests/app/page.spec.js', grep: 'look law formal 1280' },
   { name: 'page: long names not wrapped', file: 'web/app.css', from: '.summary .who h2 { margin: 0 0 4px; font-size: 20px; overflow-wrap: anywhere; }', to: '.summary .who h2 { margin: 0 0 4px; font-size: 20px; }', app: 'tests/app/page.spec.js', grep: 'look law night 360' },
   { name: 'page: theme not saved', file: 'web/app.js', from: '    store(THEME_KEY, theme);\n', to: '', app: 'tests/app/page.spec.js', grep: 'five themes' },

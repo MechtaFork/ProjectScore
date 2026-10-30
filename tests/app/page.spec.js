@@ -404,17 +404,20 @@ test('look: "check the look" makes six headless snapshots, finds the pale text, 
   }
 });
 
-// Графики: подписи SVG не налезают друг на друга и не выходят за рамку графика.
+// Графики: подписи SVG не налезают друг на друга, не выходят за рамку графика, кегль на экране
+// не меньше 13 px (ревью 30.10, Б17: порог был 9,5 и ширины только 360 и 1280); страница без прокрутки вбок.
 async function chartLabelProblems(page) {
   return page.evaluate(() => {
     const out = [];
+    if (document.documentElement.scrollWidth > window.innerWidth + 1) out.push(`page scrolls sideways: ${document.documentElement.scrollWidth} > ${window.innerWidth}`);
     for (const svg of document.querySelectorAll('svg.chart')) {
       const box = svg.getBoundingClientRect();
-      const texts = [...svg.querySelectorAll('text')].map((t) => ({ t: t.textContent, r: t.getBoundingClientRect() }));
+      if (!box.width) continue;
+      const texts = [...svg.querySelectorAll('text')].filter((t) => getComputedStyle(t).display !== 'none').map((t) => ({ el: t, t: t.textContent, r: t.getBoundingClientRect() }));
       for (const a of texts) {
         if (a.r.left < box.left - 1 || a.r.right > box.right + 1) out.push(`label out of chart: ${a.t}`);
-        const size = parseFloat(getComputedStyle(svg.querySelector('text')).fontSize) * (box.width / svg.viewBox.baseVal.width);
-        if (size < 9.5) out.push(`chart label too small: ${size.toFixed(1)}px`);
+        const size = parseFloat(getComputedStyle(a.el).fontSize) * (box.width / svg.viewBox.baseVal.width);
+        if (size < 12.9) out.push(`chart label too small: ${a.t} ${size.toFixed(1)}px`);
       }
       for (let i = 0; i < texts.length; i++) for (let j = i + 1; j < texts.length; j++) {
         const a = texts[i].r; const b = texts[j].r;
@@ -440,9 +443,10 @@ test('summary: ring, radar, strengths and weaknesses, points lost; trend after t
   const href = await page.locator('.export-link').first().getAttribute('href');
   const res = await page.request.get(base + href.slice(1));
   expect(await res.text()).toMatch(/Отчёт ProjectScore/);
-  for (const theme of ['light', 'glass']) {
-    for (const size of [{ width: 360, height: 740 }, { width: 1280, height: 800 }]) {
+  for (const theme of ['light', 'night']) {
+    for (const size of [{ width: 360, height: 740 }, { width: 800, height: 800 }, { width: 900, height: 800 }, { width: 1280, height: 800 }]) {
       await page.setViewportSize(size);
+      await page.waitForTimeout(300);
       await page.evaluate((th) => { window.ProjectScoreApp.setTheme(th); window.ProjectScoreApp.setLang('ru'); }, theme);
       await page.screenshot({ path: path.join(SHOTS, `overview-${theme}-${size.width}.png`), fullPage: true });
       expect(await lookProblems(page)).toEqual([]);
@@ -467,12 +471,13 @@ test('rating of all: score all mine, progress, table sorted by a column, filter 
   await page.locator('#rating-lang').selectOption({ index: 0 });
   await expect(page.locator('.grid-table tbody tr')).toHaveCount(3);
   for (const theme of ['night', 'light']) {
-    for (const size of [{ width: 360, height: 740 }, { width: 1280, height: 800 }]) {
+    for (const size of [{ width: 360, height: 740 }, { width: 800, height: 800 }, { width: 1280, height: 800 }]) {
       await page.setViewportSize(size);
       await page.waitForTimeout(300);
       await page.evaluate((th) => window.ProjectScoreApp.setTheme(th), theme);
       await page.screenshot({ path: path.join(SHOTS, `rating-${theme}-${size.width}.png`), fullPage: true });
       expect(await lookProblems(page)).toEqual([]);
+      expect(await chartLabelProblems(page)).toEqual([]);
     }
   }
   await page.locator('.grid-table .linkish', { hasText: 'DashApp' }).click();

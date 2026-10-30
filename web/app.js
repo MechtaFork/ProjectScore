@@ -212,7 +212,7 @@
     box.textContent = '';
     for (const [id, v] of [['tab-project', 'project'], ['tab-rating', 'rating']]) $(id).setAttribute('aria-selected', String(state.view === v));
     $('score-form').hidden = state.view === 'rating';
-    if (state.view === 'rating') { renderRating(box); return; }
+    if (state.view === 'rating') { renderRating(box); window.PSCharts.fit(box); return; }
     const r = state.report;
     if (state.loading) { renderLoading(box); return; }
     if (!r) { if (!state.error) renderWelcome(box); return; }
@@ -238,7 +238,7 @@
     const secs = el('div', 'panel');
     secs.append(el('h2', null, t('result.sections')));
     const ul = el('ul', 'sections');
-    for (const s of r.sections) {
+    for (const s of weightedSections(r)) {
       const li = el('li', 'sec');
       li.dataset.section = s.id;
       const name = el('span', 'name', t(`section.${s.id}`));
@@ -272,11 +272,19 @@
       box.append(p);
     }
     for (const x of Object.values(r.extras || {})) {
-      const p = details(`${t(`extra.${x.id}`)} (${t('result.noScore')})`, x, { extra: x.id });
+      const head = x.weight ? `${t(`extra.${x.id}`)}: ${x.score === null || x.score === undefined ? t('result.notChecked') : `${x.score}/100`} (${t('result.weight', { w: x.weight })})` : `${t(`extra.${x.id}`)} (${t('result.noScore')})`;
+      const p = details(head, x, { extra: x.id });
       if (x.id === 'models' && x.tiles && x.tiles.length) p.append(renderModels(x.tiles));
       box.append(p);
     }
     fitTileLabels();
+    window.PSCharts.fit(box);
+  }
+
+  // Разделы общего балла: семь + «Модели», если у проекта они есть и весят (ревью 30.10, Б18).
+  function weightedSections(r) {
+    const m = r.extras && r.extras.models;
+    return m && m.weight ? [...r.sections, { id: 'models', weight: m.weight, score: m.score === undefined ? null : m.score, note: null, checks: m.checks, findings: m.findings }] : r.sections;
   }
 
   // ---------- Модели: плитка на каждую - хорошо / приемлемо / слабо / не замерено ----------
@@ -306,7 +314,8 @@
   // ---------- Итог: кольцо, лепестки, стороны, «за что снято», тренд, отчёт файлом ----------
   // Ширина линейного графика в единицах SVG под окно: подписи на телефоне не мельчают.
   function lineWidth() {
-    return window.innerWidth < 760 ? 330 : 560;
+    // Ширина графика близка к настоящей: подписи около 13 px и график не растягивается вдвое.
+    return window.innerWidth < 900 ? Math.max(300, Math.min(820, window.innerWidth - 80)) : 560;
   }
 
   function chartBox(title, child, cls) {
@@ -323,7 +332,7 @@
     p.append(el('h2', null, t('ov.title')));
     const grid = el('div', 'ov-grid');
     grid.append(chartBox(t('ov.ring'), C.ring(r.overall.score, `${t('result.overall')}: ${r.overall.score === null ? t('result.notChecked') : r.overall.score}`), 'ov-ring'));
-    const items = r.sections.map((s) => ({ label: t(`section.${s.id}`), short: t(`short.${s.id}`), value: s.score }));
+    const items = weightedSections(r).map((s) => ({ label: t(`section.${s.id}`), short: t(`short.${s.id}`), value: s.score }));
     grid.append(chartBox(t('ov.radar'), C.radar(items, t('ov.radar')), 'ov-radar'));
     p.append(grid);
     const sm = r.summary || { strengths: [], weaknesses: [], lost: [] };
@@ -345,7 +354,12 @@
     }
     const hist = state.history[r.project.path];
     if (hist && hist.length >= 2) {
-      const labels = hist.map((h) => (h.version ? `v${h.version}` : h.date.slice(5, 10)));
+      // Одна версия у всех оценок - подписи датами, а не «v0.1.0 v0.1.0 v0.1.0» (ревью 30.10, В8).
+      const sameVer = new Set(hist.map((h) => h.version || '')).size < hist.length;
+      const day = (h) => { const d = new Date(h.date); return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}`; };
+      const sameDay = new Set(hist.map(day)).size < hist.length;
+      const hm = (h) => { const d = new Date(h.date); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+      const labels = hist.map((h) => (h.version && !sameVer ? `v${h.version}` : sameDay ? hm(h) : day(h)));
       const series = [{ name: t('ov.overall'), points: hist.map((h) => h.overall), color: 'var(--accent)' }];
       const tests = hist.map((h) => (h.tests && h.tests.total !== undefined ? h.tests.total : null));
       const tc = el('div');
@@ -473,7 +487,7 @@
     const valOf = (x) => (state.ratingSection ? x.sections[state.ratingSection] : x.overall);
     // Таблица «проекты x разделы» цветом, сортировка по столбцу.
     // В узком окне все семь разделов не влезают: остаются общий балл и выбранный раздел.
-    const shownSecs = window.innerWidth < 760 ? (state.ratingSection ? [state.ratingSection] : []) : SECS;
+    const shownSecs = window.innerWidth < 900 ? (state.ratingSection ? [state.ratingSection] : []) : SECS;
     const cols = [t('rating.project'), t('rating.overall'), ...shownSecs.map((x) => t(`short.${x}`))];
     if (state.ratingSort.col > cols.length - 1) state.ratingSort = { col: 1, desc: true };
     const sortKey = (x) => (state.ratingSort.col === 1 ? x.overall : state.ratingSort.col === 0 ? x.title : x.sections[shownSecs[state.ratingSort.col - 2]]);
@@ -719,7 +733,7 @@
     wrap.append(el('h3', null, t('tiles.title')), el('p', 'hint', t(anyCov ? 'tiles.hintCov' : 'tiles.hint')));
     const box = el('div', 'tiles');
     box.setAttribute('role', 'list');
-    const narrow = window.innerWidth < 760;
+    const narrow = window.innerWidth < 900;
     const W = 100;
     const H = narrow ? 120 : 45;
     const shown = tiles.slice(0, 80);

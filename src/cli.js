@@ -69,7 +69,9 @@ function text(report, lang) {
   if (sm && sm.strengths.length) { out.push(lang === 'ru' ? '  Сильные стороны:' : '  Strengths:'); for (const x of sm.strengths) out.push(`    + ${t(x.text)}`); }
   if (sm && sm.weaknesses.length) { out.push(lang === 'ru' ? '  Слабые стороны:' : '  Weaknesses:'); for (const x of sm.weaknesses) out.push(`    - ${t(x.text)}`); }
   for (const x of Object.values(report.extras || {})) {
-    out.push(`  ${t(EXTRA_NAMES[x.id])} (${lang === 'ru' ? 'без баллов' : 'no score'})`);
+    // «Модели» с весом входят в общий балл (ревью 30.10, Б9) - показываем балл и вес, а не «без баллов».
+    if (x.weight) out.push(`  ${t(EXTRA_NAMES[x.id])} (${x.weight}): ${x.score === null || x.score === undefined ? (lang === 'ru' ? 'не проверено' : 'not checked') : `${x.score}/100`}`);
+    else out.push(`  ${t(EXTRA_NAMES[x.id])} (${lang === 'ru' ? 'без баллов' : 'no score'})`);
     for (const c of x.checks) {
       const mark = { ok: '+', fail: '-', skip: '?', na: '.' }[c.status];
       out.push(`    ${mark} ${t(c.name)}${c.note ? ` (${t(c.note)})` : ''}`);
