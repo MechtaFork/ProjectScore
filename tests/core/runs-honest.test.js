@@ -19,7 +19,7 @@ const runall = require('../../src/core/runall');
 const repo = require('../../src/core/repo');
 const testsSection = require('../../src/core/analyzers/tests');
 const { makeContext } = require('../../src/core/context');
-const { tmpDir, rm, writeFiles, git, QUIET } = require('./helpers');
+const { tmpDir, rm, writeFiles, git, treeHash, QUIET } = require('./helpers');
 
 const PY = process.platform === 'win32' ? 'python' : 'python3';
 const HAVE_PY = spawnSync(PY, ['-c', 'import pytest, coverage'], { windowsHide: true }).status === 0;
@@ -271,6 +271,25 @@ test('two languages in one project with different results: each row keeps its ow
   const js1 = runall.describe({ lang: 'js', found: true, ran: true, summary: { total: 45, passed: 44, failed: 1, skipped: 0, time: 2 }, notes: [], tests: [{ name: 'b', status: 'failed' }] });
   assert.deepStrictEqual([py1.verdict, js1.verdict], ['green', 'red']);
   assert.strictEqual(runall.verdict([py1, js1]), 'КРАСНЫЕ');
+});
+
+test('the temporary copy is a git repo too: git ls-files and the author e-mail work there; the original is untouched; the copy is removed', () => {
+  const d = tmpDir('ps-honest-shadow-');
+  try {
+    git(d, 'init', '-q', '-b', 'main');
+    git(d, 'config', 'user.name', 't'); git(d, 'config', 'user.email', 'shadow@example.invalid'); git(d, 'config', 'commit.gpgsign', 'false');
+    writeFiles(d, { 'a.py': 'x = 1\n', 'tests/test_a.py': 'def test_a():\n    assert 1\n', '.gitignore': 'out/\n', 'out/big.bin': 'y' });
+    git(d, 'add', '-A'); git(d, 'commit', '-q', '-m', 'i');
+    const before = treeHash(path.join(d, 'tests'));
+    const copy = common.copyProject(d, { linkNodeModules: false });
+    const ls = spawnSync('git', ['ls-files'], { cwd: copy.dir, encoding: 'utf8', windowsHide: true }).stdout.split(/\r?\n/).filter(Boolean).sort();
+    assert.deepStrictEqual(ls, ['.gitignore', 'a.py', 'tests/test_a.py']);
+    assert.strictEqual(spawnSync('git', ['config', 'user.email'], { cwd: copy.dir, encoding: 'utf8', windowsHide: true }).stdout.trim(), 'shadow@example.invalid');
+    common.removeTmp(copy.base);
+    assert.ok(!fs.existsSync(copy.base), 'the copy with its .git is removed');
+    assert.strictEqual(treeHash(path.join(d, 'tests')), before);
+    assert.strictEqual(common.gitShadow(path.join(d, 'nope'), d), false);
+  } finally { rm(d); }
 });
 
 test('work in another branch: main almost empty, dev far ahead - named', () => {

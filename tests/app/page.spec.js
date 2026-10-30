@@ -331,6 +331,7 @@ test('run tests: a real Python run fills the coverage map; the file shows hit, p
   for (const theme of ['light', 'night']) {
     for (const size of [{ width: 360, height: 740 }, { width: 1280, height: 800 }]) {
       await page.setViewportSize(size);
+      await page.waitForTimeout(300);
       await page.evaluate((th) => window.ProjectScoreApp.setTheme(th), theme);
       await page.locator('[data-coverage]').scrollIntoViewIfNeeded();
       await page.screenshot({ path: path.join(SHOTS, `coverage-${theme}-${size.width}.png`), fullPage: true });
@@ -371,6 +372,7 @@ test('code tiles: one tile per file, bigger file - bigger tile, colour by comple
   for (const theme of ['warm', 'light']) {
     for (const size of [{ width: 360, height: 740 }, { width: 1280, height: 800 }]) {
       await page.setViewportSize(size);
+      await page.waitForTimeout(300);
       await page.evaluate((th) => { window.ProjectScoreApp.setTheme(th); window.ProjectScoreApp.setLang('ru'); }, theme);
       await page.locator('[data-details="code"] .tiles').scrollIntoViewIfNeeded();
       await page.screenshot({ path: path.join(SHOTS, `tiles-${theme}-${size.width}.png`), fullPage: true });
@@ -396,6 +398,7 @@ test('look: "check the look" makes six headless snapshots, finds the pale text, 
   for (const theme of ['night', 'light']) {
     for (const size of [{ width: 360, height: 740 }, { width: 1280, height: 800 }]) {
       await page.setViewportSize(size);
+      await page.waitForTimeout(300); // окно изменилось - страница перерисовывается через 150 мс (иначе элемент уже отцеплен)
       await page.evaluate((th) => window.ProjectScoreApp.setTheme(th), theme);
       await page.locator('[data-details="look"] .shots').scrollIntoViewIfNeeded();
       await page.screenshot({ path: path.join(SHOTS, `shots-${theme}-${size.width}.png`), fullPage: true });

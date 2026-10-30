@@ -67,11 +67,11 @@ node bin/projectscore.js <папка> --deep [--look] [--speed] [--flaky] [--pro
 ## Тесты
 
 ```
-npm test                 # 229 законов: node:test + fast-check, проекты-образцы, поддельные программы
+npm test                 # 258 законов: node:test + fast-check, проекты-образцы, поддельные программы
 npm run test:cov         # покрытие по ветвям всего кода без окон, порог 80 %
 npm run test:cov-core    # покрытие ядра по ветвям, порог 90 %
-npm run test:app         # 25 законов страницы в headless Chromium: 5 тем, 2 языка, 360 px, контраст, наложения
-npm run mutate           # 164 мутанта: каждый закон ловит свой
+npm run test:app         # 25 законов страницы в headless Chromium: 5 тем, 2 языка, 360/800/900/1280 px, подписи графиков >= 13 px, контраст, наложения
+npm run mutate           # 198 мутантов: каждый закон ловит свой
 ```
 
 ## Лицензия

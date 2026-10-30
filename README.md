@@ -67,11 +67,11 @@ Data lives in `%LOCALAPPDATA%\ProjectScore` (history, reports, snapshots, the la
 ## Tests
 
 ```
-npm test                 # 229 laws: node:test + fast-check, sample projects, fake apps
+npm test                 # 258 laws: node:test + fast-check, sample projects, fake apps
 npm run test:cov         # branch coverage of all code without windows, threshold 80 %
 npm run test:cov-core    # branch coverage of the core, threshold 90 %
-npm run test:app         # 25 page laws in headless Chromium: 5 themes, 2 languages, 360 px, contrast, overlaps
-npm run mutate           # 164 mutants: every law has to catch its mutant
+npm run test:app         # 25 page laws in headless Chromium: 5 themes, 2 languages, 360/800/900/1280 px, chart labels >= 13 px, contrast, overlaps
+npm run mutate           # 198 mutants: every law has to catch its mutant
 ```
 
 ## License

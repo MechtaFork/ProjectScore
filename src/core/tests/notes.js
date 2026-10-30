@@ -17,7 +17,7 @@ const TEXT = {
   'no-dotnet': { ru: 'нет dotnet', en: 'no dotnet' },
   'no-test-script': { ru: 'в package.json нет скрипта тестов', en: 'package.json has no test script' },
   'no-node-modules': { ru: 'нет node_modules в {p}: выполнить npm ci в этой папке (ProjectScore сам ничего не ставит)', en: 'no node_modules in {p}: run npm ci there (ProjectScore installs nothing itself)' },
-  'game-missing': { ru: 'игра не установлена - сборку модов проверить нельзя (это не ошибка модов)', en: 'the game is not installed - the mod build cannot be checked (not a mod bug)' },
+  'game-missing': { ru: 'на ПК нет игры - сборку модов проверить нельзя (это не ошибка модов)', en: 'the game is not on this PC - the mod build cannot be checked (not a mod bug)' },
   'build-failed': { ru: 'сборка модов не прошла', en: 'the mod build failed' },
   'electron-never': { ru: 'тесты окон Electron не запускаются (зажимали курсор)', en: 'Electron window tests are never run (they grabbed the mouse)' },
   'work-in-branch': { ru: 'в main почти пусто, работа в ветке {p} - тесты смотреть там', en: 'main is almost empty, the work is in branch {p} - the tests are there' },

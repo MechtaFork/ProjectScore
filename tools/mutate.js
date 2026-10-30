@@ -216,6 +216,7 @@ const MUTANTS = [
   { name: 'messages: four dots', file: 'src/core/messages.js', from: ".replace(/\\.\\.\\.\\./g, '...');", to: ';', test: T('server-cli') },
   { name: 'cli: unknown key is a folder', file: 'src/cli.js', from: "    else if (a.startsWith('--')) out.unknown = a;\n", to: '', test: T('server-cli') },
   { name: 'page: chart labels scale with the viewBox', file: 'web/charts.js', from: '        t.style.fontSize = `${(Number(t.dataset.px) / k).toFixed(2)}px`;\n', to: '', app: 'tests/app/page.spec.js', grep: 'summary: ring' },
+  { name: 'common: copy is not a git repo', file: 'src/core/tests/common.js', from: '  if (opts.git !== false) gitShadow(root, dir);\n', to: '', test: T('runs-honest') },
   // Страница
   { name: 'page: light theme muted text too pale', file: 'web/themes.css', from: '  --muted: rgba(27, 32, 48, 0.76);', to: '  --muted: rgba(27, 32, 48, 0.55);', app: 'tests/app/page.spec.js', grep: 'look law light' },
   { name: 'page: light theme green too light', file: 'web/themes.css', from: '  --good: #087556;', to: '  --good: #0c8a68;', app: 'tests/app/page.spec.js', grep: 'look law light' },

@@ -8,6 +8,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { spawnSync } = require('child_process');
 
 // Папки, которые в копию не идут: окружения, сборки, кэши. node_modules подключается
 // ссылкой (junction) на оригинал - только для чтения.
@@ -62,7 +63,24 @@ function copyProject(root, opts = {}) {
     bytes += st.size;
   }
   if (opts.linkNodeModules !== false) linkNodeModules(root, dir);
+  if (opts.git !== false) gitShadow(root, dir);
   return { base, dir, files, bytes };
+}
+
+// Копия - тоже git-репо: свой .git/config оригинала (почта автора, remote) и индекс из скопированных
+// файлов. Тесты проектов, которые читают `git ls-files` и `git config` (законы «нет личного»), иначе
+// падали в копии ложно красными (точечный прогон 30.10: MudRunnerMods test_privacy). Оригинал не трогается.
+function gitShadow(root, dir) {
+  const cfg = path.join(root, '.git', 'config');
+  let st;
+  try { st = fs.statSync(path.join(root, '.git')); } catch { return false; }
+  if (!st.isDirectory() || !fs.existsSync(cfg)) return false;
+  const run = (args) => spawnSync('git', args, { cwd: dir, windowsHide: true, timeout: 120000 });
+  if (run(['init', '-q']).status !== 0) return false;
+  fs.copyFileSync(cfg, path.join(dir, '.git', 'config'));
+  run(['config', 'core.hooksPath', path.join(dir, '.git', 'no-hooks')]);
+  run(['add', '-A']);
+  return true;
 }
 
 // node_modules оригинала - ссылкой в копию (папка и вложенные пакеты рабочих областей).
@@ -200,4 +218,4 @@ function mutateScript(files, ext = null) {
   return list.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))[0] || null;
 }
 
-module.exports = { filesToCopy, copyProject, removeTmp, linkNodeModules, parseJunit, summarize, classify, coverageSummary, parseMutants, tmpRoot, ciTimeout, mutateScript, DEFAULT_TIMEOUT, COPY_SKIP, CORE_DIRS };
+module.exports = { filesToCopy, copyProject, gitShadow, removeTmp, linkNodeModules, parseJunit, summarize, classify, coverageSummary, parseMutants, tmpRoot, ciTimeout, mutateScript, DEFAULT_TIMEOUT, COPY_SKIP, CORE_DIRS };
