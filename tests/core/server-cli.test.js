@@ -149,7 +149,17 @@ test('cli: no arguments, help, missing folder', async () => {
   assert.strictEqual((await main(['--help'], io().io)).code, 0);
   const c = io();
   assert.strictEqual((await main([path.join(root, 'none')], c.io, { PROJECTSCORE_DATA: root })).code, 2);
-  assert.match(c.o.err, /not a folder/);
+  assert.match(c.o.err, /не папка/, 'Russian by default (review 30.10, В9)');
+  const e = io();
+  assert.strictEqual((await main([path.join(root, 'none'), '--lang', 'en'], e.io, { PROJECTSCORE_DATA: root })).code, 2);
+  assert.match(e.o.err, /not a folder/);
+  const u = io();
+  assert.strictEqual((await main(['--text', root], u.io, { PROJECTSCORE_DATA: root })).code, 2, 'an unknown key is not a folder');
+  assert.match(u.o.err, /неизвестный ключ: --text/);
+  assert.match(u.o.err, /--look\] \[--speed\]/);
+  const { render, register } = require('../../src/core/messages');
+  register({ messages: { 'test.dots': { ru: { title: 't', why: 'w', fix: 'Починить: {list}.' }, en: { title: 't', why: 'w', fix: 'Fix: {list}.' } } } });
+  assert.strictEqual(render('test.dots', { list: 'a, b, ...' }).ru.fix, 'Починить: a, b, ...', 'no four dots (В5)');
 });
 
 test('cli: serve starts the server on the given port', async () => {

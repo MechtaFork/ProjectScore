@@ -242,6 +242,30 @@ test('real sample: a mod without its game - "game not installed", the build is n
   } finally { rm(d); }
 });
 
+test('C#: an empty coverlet report (0 classes) leaves a note; the run time is from TRX Times, not the sum of tests', async () => {
+  const cr = require('../../src/core/tests/csharp-run');
+  const d = tmpDir('ps-honest-cs-');
+  try {
+    writeFiles(d, { 'App.sln': '', 'tests/App.Tests/App.Tests.csproj': '<Project><ItemGroup><PackageReference Include="coverlet.collector" /></ItemGroup></Project>', 'tests/App.Tests/T.cs': '[Fact]\npublic void A() { Assert.True(true); }\n' });
+    const ctx = makeContext(d);
+    const trx = '<TestRun><Times creation="2026-10-30T10:00:00" start="2026-10-30T10:00:00.000" finish="2026-10-30T10:00:17.000"/>'
+      + '<UnitTestResult testName="A" outcome="Passed" duration="00:00:30"/><UnitTestResult testName="B" outcome="Passed" duration="00:00:24"/>'
+      + '<Counters total="2" passed="2" failed="0"/></TestRun>';
+    const fake = async (exe, args) => {
+      const out = args[args.indexOf('--results-directory') + 1];
+      fs.mkdirSync(path.join(out, 'g'), { recursive: true });
+      fs.writeFileSync(path.join(out, 'projectscore.trx'), trx);
+      fs.writeFileSync(path.join(out, 'g', 'coverage.cobertura.xml'), '<coverage><packages></packages></coverage>');
+      return { code: 0, stdout: '', stderr: '', ms: 30000 };
+    };
+    const r = await cr.analyze(d, { files: ctx.files, read: (f) => ctx.read(f), runAsync: fake });
+    assert.strictEqual(r.summary.time, 17, 'wall time of the run');
+    assert.ok(r.notes.includes('coverlet-empty'));
+    assert.ok(!r.coverage);
+    assert.match(notes.explain(r.notes), /WPF/);
+  } finally { rm(d); }
+});
+
 test('two languages in one project with different results: each row keeps its own verdict', async () => {
   const py1 = runall.describe({ lang: 'python', found: true, ran: true, summary: { total: 463, passed: 463, failed: 0, skipped: 0, time: 30 }, notes: [], tests: [] });
   const js1 = runall.describe({ lang: 'js', found: true, ran: true, summary: { total: 45, passed: 44, failed: 1, skipped: 0, time: 2 }, notes: [], tests: [{ name: 'b', status: 'failed' }] });

@@ -101,7 +101,7 @@ button, input { font: inherit; color: inherit; }
 .big.none { font-size: 22px; }
 .summary .who { min-width: 0; flex: 1 1 260px; }
 .summary .who h2 { margin: 0 0 4px; font-size: 20px; overflow-wrap: anywhere; }
-.summary .path { color: var(--muted); overflow-wrap: anywhere; }
+.summary .path { color: var(--muted); overflow-wrap: break-word; }
 .summary .weight { margin-top: 6px; }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
 

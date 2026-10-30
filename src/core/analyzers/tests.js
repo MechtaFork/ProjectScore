@@ -101,7 +101,7 @@ register({
     'env-missing': { ru: 'окружению не хватает пакетов', en: 'the environment misses packages' },
     'static-only': { ru: 'без прогона - только чтение тестов', en: 'without a run - tests only read' },
     'press-run': { ru: 'по кнопке «Прогнать тесты»', en: 'press "Run tests"' },
-    'press-deep': { ru: 'по кнопке (долго)', en: 'by button (slow)' },
+    'press-deep': { ru: 'по кнопке, долго', en: 'by button, slow' },
     'no-coverage-tool': { ru: 'нет инструмента покрытия ({lang})', en: 'no coverage tool ({lang})' },
     'core-not-found': { ru: 'ядро не выделено папкой - считается весь код без окон', en: 'no core folder - all code without windows counts' },
     'mutants-unparsed': { ru: 'скрипт мутантов отработал, но итог не прочитан', en: 'the mutant script ran but its total was not read' },

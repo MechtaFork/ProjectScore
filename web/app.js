@@ -222,7 +222,10 @@
     const big = el('div', `big${r.overall.score === null ? ' none' : ''}`, r.overall.score === null ? t('result.notChecked') : r.overall.score);
     big.setAttribute('aria-label', `${t('result.overall')}: ${big.textContent}`);
     const who = el('div', 'who');
-    who.append(el('h2', null, r.project.name), el('div', 'path mono', r.project.path));
+    // Путь переносится после «\» и «/», а не по одной букве (ревью 30.10, В7).
+    const pathEl = el('div', 'path mono');
+    String(r.project.path).split(/(?<=[\\/])/).forEach((part, i) => { if (i) pathEl.append(document.createElement('wbr')); pathEl.append(document.createTextNode(part)); });
+    who.append(el('h2', null, r.project.name), pathEl);
     who.append(el('div', 'weight', `${t('result.overall')}: ${t('result.checked', { w: r.overall.checkedWeight, t: r.overall.totalWeight })}`));
     const chips = el('div', 'chips');
     for (const lv of ['A', 'B', 'V']) {
@@ -298,7 +301,8 @@
       c.style.setProperty('--verdict', VERDICT_COLOR[m.verdict]);
       c.dataset.verdict = m.verdict;
       c.append(el('strong', 'model-name', m.model), el('span', `model-verdict v-${m.verdict}`, t(`models.${m.verdict}`)));
-      const facts = [`${num(m.sizeMB)} MB`];
+      // Размер по-русски и без «0 MB» у маленьких файлов (ревью 30.10, В6).
+      const facts = [m.sizeMB < 0.1 ? `< ${num(0.1)} ${t('unit.mb')}` : `${num(m.sizeMB)} ${t('unit.mb')}`];
       if (m.params) facts.push(t('models.params', { n: m.params.toLocaleString(state.lang === 'ru' ? 'ru-RU' : 'en-US') }));
       c.append(el('span', 'model-facts', facts.join(' · ')));
       if (m.metric) c.append(el('span', 'model-metric', t('models.metric', { metric: m.metric, value: num(m.value), ok: m.ok === null ? '-' : num(m.ok), good: m.good === null ? '-' : num(m.good) })));

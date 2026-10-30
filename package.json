@@ -1,6 +1,6 @@
 {
   "name": "projectscore",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Local page and command line tool that scores a project: tests, code, security, look, build and release, docs, speed",
   "author": "ALEXalesha",
   "license": "MIT",
