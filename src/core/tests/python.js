@@ -10,6 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const { runAsync } = require('../run');
 const common = require('./common');
+const { settle } = require('./notes');
 
 const VENVS = ['.venv', 'venv', 'build_env', '.ci-venv', 'env', '.env'];
 const TEST_FILE_RE = /(^|\/)(test_[^/]*|[^/]*_test)\.py$/;
@@ -49,22 +50,30 @@ function findPython(root, env = process.env) {
   return { exe: env.PROJECTSCORE_PYTHON || (process.platform === 'win32' ? 'python' : 'python3'), own: false, venv: null };
 }
 
+// Законы на случайных входах: hypothesis, свой цикл с зерном (random.Random(seed), random.seed(...),
+// np.random.default_rng(seed), np.random.seed(...), RandomState(seed)) - ревью 30.10, Б10.
+const LAWS_RE = /\bhypothesis\b|@given\(|fast_check|\bseed\b.*random|random\.Random\(|random\.seed\(|default_rng\(|RandomState\(/i;
+
 // Статический разбор тестов: пустые (без проверок) и пропущенные навсегда.
 function staticScan(files, read) {
   const empty = [];
   const skipped = [];
   let laws = false;
   let count = 0;
+  let plain = 0;      // функции test_... вне классов - их видит только pytest
+  let cases = 0;      // классы unittest.TestCase
   for (const f of testFiles(files)) {
     const text = read(f);
     if (text === null) continue;
-    if (/\bhypothesis\b|@given\(|fast_check|\bseed\b.*random|random\.Random\(/i.test(text)) laws = true;
+    if (LAWS_RE.test(text)) laws = true;
     const lines = text.split(/\r?\n/);
+    for (const l of lines) if (/^class\s+\w+\s*\([^)]*TestCase[^)]*\)/.test(l)) cases++;
     for (let i = 0; i < lines.length; i++) {
       const m = lines[i].match(/^(\s*)(async\s+)?def\s+(test\w*)\s*\(/);
       if (!m) continue;
       count++;
       const indent = m[1].length;
+      if (indent === 0) plain++;
       const body = [];
       for (let j = i + 1; j < lines.length; j++) {
         const s = lines[j];
@@ -80,7 +89,7 @@ function staticScan(files, read) {
       if (decorators.some((d) => /@(pytest\.mark\.skip|unittest\.skip)\s*(\(|$)/.test(d) && !/skipif|skipUnless|skipIf/.test(d))) skipped.push({ file: f, line: i + 1, name: m[3] });
     }
   }
-  return { empty, skipped, laws, count };
+  return { empty, skipped, laws, count, plain, cases };
 }
 
 // coverage json -> файлы с ветвями и строками.
@@ -152,6 +161,26 @@ async function probeTools(py, cwd, run, env, required = []) {
   return { pytest: have.has('pytest'), coverage: have.has('coverage'), missing: required.filter((x) => !have.has(x.module)).map((x) => x.pip) };
 }
 
+// Первая строка с ошибкой из вывода (для заметки).
+function firstError(text) {
+  const lines = String(text).split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  const l = lines.find((s) => /error|no source|exception|failed/i.test(s)) || lines[0] || '';
+  return l.slice(0, 160);
+}
+
+// Как запускать unittest: папка тестов (-s tests, ревью 30.10, А3) и шаблон имён файлов.
+function unittestArgs(tf, files) {
+  const tops = new Set(tf.map((f) => (f.includes('/') ? f.split('/')[0] : '.')));
+  const args = [];
+  if (tops.size === 1 && !tops.has('.')) {
+    const dir = [...tops][0];
+    args.push('-s', dir);
+    if (files.includes(`${dir}/__init__.py`)) args.push('-t', '.');
+  }
+  if (!tf.some((f) => /(^|\/)test_[^/]*\.py$/.test(f))) args.push('-p', '*_test.py');
+  return args;
+}
+
 // Один прогон в копии: { summary, tests, coverage json | null, output }.
 async function runOnce(copy, py, tools, opts, withCoverage) {
   const run = opts.runAsync || runAsync;
@@ -164,9 +193,9 @@ async function runOnce(copy, py, tools, opts, withCoverage) {
     '--omit=*/site-packages/*,*/tests/*,*/test_*.py,*conftest.py,tools/*,setup.py,*/__main__.py'] : [];
   const testArgs = tools.pytest
     ? ['-m', 'pytest', '-q', '-p', 'no:cacheprovider', `--junitxml=${junit}`, '-o', 'junit_family=xunit1']
-    : ['-m', 'unittest', 'discover', '-v'];
+    : ['-m', 'unittest', 'discover', ...(opts.unittestArgs || []), '-v'];
   const args = [...cov, ...testArgs];
-  const r = await run(py.exe, args, { cwd: copy.dir, env, timeout: opts.timeout || 15 * 60000, signal: opts.signal });
+  const r = await run(py.exe, args, { cwd: copy.dir, env, timeout: opts.timeout || common.DEFAULT_TIMEOUT, signal: opts.signal });
   let tests = [];
   let summary = null;
   if (tools.pytest && fs.existsSync(junit)) {
@@ -175,14 +204,20 @@ async function runOnce(copy, py, tools, opts, withCoverage) {
   } else {
     summary = parseUnittest(`${r.stdout}\n${r.stderr}`);
   }
+  // Отчёт покрытия: -i - код, собранный из строки (exec с выдуманным именем файла), не роняет
+  // весь отчёт (ревью 30.10, А1). Не собрался - заметка с первой строкой ошибки, а не тихое «-».
   let covJson = null;
+  let covError = null;
   if (cov.length && fs.existsSync(data)) {
     const out = path.join(tmp, 'cov.json');
-    await run(py.exe, ['-m', 'coverage', 'json', `--data-file=${data}`, '-o', out, '-q'], { cwd: copy.dir, env, timeout: 120000 });
+    const c = await run(py.exe, ['-m', 'coverage', 'json', '-i', `--data-file=${data}`, '-o', out, '-q'], { cwd: copy.dir, env, timeout: 120000 });
     try { covJson = JSON.parse(fs.readFileSync(out, 'utf8')); } catch { covJson = null; }
+    if (!covJson) covError = firstError(`${c.stderr || ''}\n${c.stdout || ''}`) || `exit ${c.code}`;
+  } else if (cov.length && summary && summary.total > 0) {
+    covError = 'no coverage data';
   }
   const full = `${r.stdout}\n${r.stderr}`;
-  return { summary, tests, covJson, code: r.code, timedOut: r.timedOut, cancelled: r.cancelled, missing: missingDeps(full), output: full.slice(-4000) };
+  return { summary, tests, covJson, covError, code: r.code, timedOut: r.timedOut, cancelled: r.cancelled, missing: missingDeps(full), output: full.slice(-4000) };
 }
 
 // Проба «тесты зелёные при любом коде»: тело функции ядра заменяется на return None.
@@ -241,17 +276,22 @@ async function analyze(root, opts = {}) {
     const env = Object.assign({}, process.env, ENV);
     const tools = await probeTools(py, copy.dir, run, env, requiredModules(files, read));
     if (!tools) { result.notes.push('no-python'); return result; }
-    if (!tools.pytest) result.notes.push('no-pytest');
+    if (!tools.pytest) result.notes.push(py.own ? `venv-no-pytest:${py.venv}` : 'no-pytest');
     if (!tools.coverage) result.notes.push('no-coverage');
     result.runner = tools.pytest ? 'pytest' : 'unittest';
+    // Без pytest тесты-функции (pytest-стиль) unittest не видит: не прогоняем вслепую.
+    if (!tools.pytest && st.plain > 0 && st.cases === 0) { result.notes.push('pytest-style'); result.ran = false; return result; }
+    opts = Object.assign({}, opts, { unittestArgs: unittestArgs(tf, files) });
+    if (!opts.timeout) opts.timeout = common.ciTimeout(files, read, opts.testTimeoutMin);
     // Окружению не хватает пакетов из requirements: прогон дал бы ложные красные или
     // падение интерпретатора - не запускаем, честно говорим, чего нет.
     if (tools.missing.length) { result.missing = tools.missing; result.ran = false; return result; }
     progress('tests.run');
     const first = await runOnce(copy, py, tools, opts, true);
     if (first.cancelled) { result.notes.push('cancelled'); return result; }
-    if (first.timedOut) result.notes.push('timeout');
+    if (first.timedOut) result.notes.push(`timeout:${Math.round(opts.timeout / 60000)}`);
     if (!first.summary && first.code !== 0) result.notes.push(`exit ${first.code}`);
+    if (first.covError) result.notes.push(`coverage-report-failed:${first.covError}`);
     result.missing = first.missing;
     result.ran = !!first.summary;
     result.summary = first.summary;
@@ -291,8 +331,9 @@ async function analyze(root, opts = {}) {
         result.probe.push({ file: t.file, line: t.line, name: t.name, caught });
       }
     }
+    settle(result);
     if (deep.mutants) {
-      const script = ['tools/mutate.py', 'tools/mutants.py', 'tests/mutate.py'].find((f) => files.includes(f));
+      const script = common.mutateScript(files, 'py');
       if (!script) {
         result.mutants = null;
       } else {
@@ -302,7 +343,7 @@ async function analyze(root, opts = {}) {
         result.mutants.script = script;
       }
     } else {
-      result.mutantScript = ['tools/mutate.py', 'tools/mutants.py', 'tests/mutate.py'].find((f) => files.includes(f)) || null;
+      result.mutantScript = common.mutateScript(files, 'py');
     }
     return result;
   } finally {
@@ -310,4 +351,4 @@ async function analyze(root, opts = {}) {
   }
 }
 
-module.exports = { analyze, missingDeps, requiredModules, findPython, staticScan, parseCoverageJson, parseUnittest, probeTargets, testFiles, ENV, PROBE_PY };
+module.exports = { analyze, missingDeps, requiredModules, findPython, staticScan, parseCoverageJson, parseUnittest, probeTargets, testFiles, unittestArgs, firstError, ENV, PROBE_PY, LAWS_RE };

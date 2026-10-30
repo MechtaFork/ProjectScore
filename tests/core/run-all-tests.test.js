@@ -3,7 +3,8 @@
 // отчёт показывает красные и не запустившиеся, незаконченный прогон помечен.
 const test = require('node:test');
 const assert = require('node:assert');
-const { describe: row, verdict, markdown } = require('../../tools/run-all-tests');
+const { describe: row, verdict, markdown } = require('../../src/core/runall');
+require('../../tools/run-all-tests');
 
 const run = (summary, extra = {}) => Object.assign({ lang: 'python', found: true, summary, tests: [], notes: [] }, extra);
 
@@ -18,7 +19,11 @@ test('один упавший тест делает проект красным,
   const none = row(run(null, { notes: ['no-python'] }));
   assert.strictEqual(verdict([green]), 'зелёные');
   assert.strictEqual(verdict([green, red]), 'КРАСНЫЕ');
-  assert.strictEqual(verdict([red, none]), 'НЕ ЗАПУСТИЛИСЬ');
+  // Ревью 30.10, А2: общий итог проекта - худший, но строка языка - свой итог.
+  assert.strictEqual(verdict([red, none]), 'КРАСНЫЕ');
+  assert.strictEqual(verdict([green, none]), 'НЕ ЗАПУСТИЛИСЬ');
+  assert.strictEqual(green.verdict, 'green');
+  assert.strictEqual(none.verdict, 'not-run');
   assert.deepStrictEqual(red.red, ['test_a']);
 });
 
@@ -28,7 +33,9 @@ test('отчёт: красные с именами, незаконченный �
     projects: [{ title: 'Игра', rel: 'AiGames/x', runs: [red], verdict: verdict([red]) }] };
   const md = markdown(res);
   assert.match(md, /26\.10\.2026 22:16/);
-  assert.match(md, /Проектов: 1 из 2 \(прогон ещё идёт или оборвался\); красных: 1/);
+  assert.match(md, /Проектов: 1 из 2 \(прогон ещё идёт или оборвался\)\./);
+  assert.match(md, /красных: 1;/);
+  assert.match(md, /\| Игра \| КРАСНЫЕ \| Python \|/);
   assert.match(md, /упали: test_b/);
   assert.doesNotMatch(markdown(Object.assign({}, res, { finished: true })), /ещё идёт/);
 });

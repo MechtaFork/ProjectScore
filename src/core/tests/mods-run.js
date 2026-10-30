@@ -6,6 +6,7 @@
 //              проверено»).
 // Результат в общем формате прогона: { lang: 'mods', found, ran, summary, tests, notes }.
 
+const fs = require('fs');
 const path = require('path');
 const { runAsync } = require('../run');
 const common = require('./common');
@@ -23,7 +24,13 @@ function parseCiAll(text) {
   return { tests, summary: tests.length ? common.summarize(tests) : null };
 }
 
-// opts: { files, read, signal, onProgress, runAsync, python }
+// DEFAULT_GAME = r"C:\...\MudRunner" из скрипта сборки (или null).
+function gameDir(text) {
+  const m = String(text || '').match(/^DEFAULT_GAME\s*=\s*r?(["'])(.+?)\1/m);
+  return m ? m[2] : null;
+}
+
+// opts: { files, read, signal, onProgress, runAsync, python, exists }
 async function analyze(root, opts = {}) {
   const { files } = opts;
   const ciAll = files.includes('_shared/tdlib/ci_all.py') ? '_shared/tdlib/ci_all.py' : null;
@@ -46,7 +53,12 @@ async function analyze(root, opts = {}) {
       result.missing = pyRun.missingDeps(`${r.stdout}\n${r.stderr}`);
       if (!p.summary || p.summary.failed) result.output = `${r.stdout}\n${r.stderr}`.slice(-4000);
     }
-    if (build) {
+    // Папка игры из DEFAULT_GAME скрипта сборки: её нет - сборку не запускаем, это окружение, а не
+    // ошибка мода (ревью 30.10, Б2: MudRunner без игры давал «КРАСНЫЕ»).
+    const game = build ? gameDir(opts.read ? opts.read(build) : null) : null;
+    if (build && game && !(opts.exists || fs.existsSync)(game)) {
+      result.notes.push('game-missing');
+    } else if (build) {
       if (opts.onProgress) opts.onProgress('tests.build');
       const r = await run(py.exe, [build], { cwd: copy.dir, env, timeout: opts.timeout || 15 * 60000, signal: opts.signal });
       if (r.cancelled) { result.notes.push('cancelled'); return result; }
@@ -69,4 +81,4 @@ async function analyze(root, opts = {}) {
   }
 }
 
-module.exports = { analyze, parseCiAll };
+module.exports = { analyze, parseCiAll, gameDir };

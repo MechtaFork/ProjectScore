@@ -39,11 +39,17 @@ function missingModules(output) {
   return [...out].sort();
 }
 
+// Команда без путей к файлам и папкам: «electron/shell.test.js», «tests\electron» уходят.
+function withoutPaths(cmd) {
+  return String(cmd || '').split(/\s+/).filter((t) => !/[\\/]|\.(c|m)?[jt]s$/i.test(t)).join(' ');
+}
+
 // Какой скрипт - unit, какой - тесты страниц, какой - окна Electron.
 function plan(pkg) {
   const s = pkg.scripts;
   const isPw = (cmd) => PW_RE.test(cmd || '');
-  const isEl = (cmd) => ELECTRON_RE.test(cmd || '') || /app\.config/.test(cmd || '');
+  // Слово electron в ПУТИ файла (node --test electron/shell.test.js) - не признак окна (ревью 30.10, Б1).
+  const isEl = (cmd) => ELECTRON_RE.test(withoutPaths(cmd)) || /app\.config/.test(cmd || '');
   let unit = null;
   if (s['test:unit']) unit = 'test:unit';
   else if (s.test && !isPw(s.test) && !isEl(s.test) && !/no test specified/.test(s.test)) unit = 'test';
@@ -207,6 +213,7 @@ async function analyze(root, opts = {}) {
       // Зависимости не поставлены (нет node_modules): прогон дал бы ложные красные.
       if ((p.plan.unit || p.plan.web) && p.deps.length && !fs.existsSync(path.join(root, p.dir, 'node_modules'))) {
         result.missing = [...new Set([...(result.missing || []), `node_modules (${p.dir || '.'}: npm ci)`])];
+        result.notes.push(`no-node-modules:${p.dir || '.'}`);
         continue;
       }
       if (p.plan.unit) {
@@ -234,7 +241,10 @@ async function analyze(root, opts = {}) {
           if (r.parsed.summary && r.parsed.summary.failed > 0) result.output = r.output;
         }
       }
-      if (p.plan.app) result.electron = 'never';
+      if (p.plan.app) {
+        result.electron = 'never';
+        if (!p.plan.unit && !p.plan.web && !result.notes.includes('electron-never')) result.notes.push('electron-never');
+      }
     }
     result.ran = ran;
     result.summary = ran ? all.summary : null;
@@ -244,7 +254,7 @@ async function analyze(root, opts = {}) {
       result.files = all.files;
       result.coverage = common.coverageSummary(all.files);
     } else if (ran) result.notes.push('no-coverage');
-    const mutate = ['tools/mutate.js', 'tools/mutate.cjs', 'tools/mutate.mjs'].find((f) => files.includes(f));
+    const mutate = common.mutateScript(files, 'js') || common.mutateScript(files, 'cjs') || common.mutateScript(files, 'mjs');
     if (deep.mutants && mutate) {
       progress('tests.mutants');
       const r = await (opts.runAsync || runAsync)(process.execPath, [mutate], { cwd: copy.dir, timeout: opts.mutantTimeout || 90 * 60000, signal: opts.signal });
@@ -256,4 +266,4 @@ async function analyze(root, opts = {}) {
   }
 }
 
-module.exports = { analyze, missingModules, packages, plan, parseOutput, parseIstanbul, stubsPointerLock, headlessConfig, C8 };
+module.exports = { analyze, missingModules, packages, plan, withoutPaths, parseOutput, parseIstanbul, stubsPointerLock, headlessConfig, C8 };

@@ -31,6 +31,7 @@ const exporter = require('../core/export');
 const rating = require('../core/rating');
 const importer = require('../core/importer');
 const lan = require('../core/lan');
+const safepath = require('../core/safepath');
 const pkg = require('../../package.json');
 
 const WEB = path.resolve(__dirname, '..', '..', 'web');
@@ -114,6 +115,16 @@ function handler(settings, getPort, queue = createQueue(), state = { lan: null }
     if (keepHistory) { try { history.save(rep, settings); } catch { /* история не главное */ } }
     return rep;
   };
+  // Папка, которую сервер знает: оценена в этой сессии, импортирована или есть в списке проектов.
+  // Возвращает её настоящий путь или null.
+  const knownRoot = (p) => {
+    if (!p) return null;
+    const quick = safepath.rootAllowed(p, [...reports.values()].map((r) => r.project.path).concat([...untrusted]));
+    if (quick) return quick;
+    let list = [];
+    try { list = listProjects(settings).map((x) => x.path); } catch { list = []; }
+    return safepath.rootAllowed(p, list);
+  };
   return async (req, res) => {
     const lanHost = state.lan ? state.lan.host : null;
     const hosts = allowedHosts(getPort(), lanHost);
@@ -136,6 +147,7 @@ function handler(settings, getPort, queue = createQueue(), state = { lan: null }
       if (url.pathname === '/api/score') {
         const body = await postJson(req, res, hosts);
         if (!body) return null;
+        if (fromLan && !knownRoot(body.path.trim())) return send(res, 403, { error: 'not a known project' });
         try {
           return send(res, 200, remember(scoreProject(body.path.trim(), Object.assign({}, settings, { quick: !!body.quick }))));
         } catch (e) {
@@ -149,6 +161,7 @@ function handler(settings, getPort, queue = createQueue(), state = { lan: null }
         if (!body) return null;
         const dir = path.resolve(body.path.trim());
         if (!isDir(dir)) return send(res, 404, { error: 'not a folder', path: body.path });
+        if (fromLan && !knownRoot(dir)) return send(res, 403, { error: 'not a known project' });
         // Код по ссылке или из ZIP запускается только после подтверждения кнопкой.
         if (untrusted.has(dir.toLowerCase()) && body.confirm !== true) return send(res, 409, { error: 'confirm required', untrusted: true });
         const p = body.parts && typeof body.parts === 'object' ? body.parts : {};
@@ -238,10 +251,17 @@ function handler(settings, getPort, queue = createQueue(), state = { lan: null }
         try { data = fs.readFileSync(file); } catch { return send(res, 404, { error: 'no such shot' }); }
         return send(res, 200, data, 'image/png');
       }
+      // Файл для карты покрытия: корень - только оценённый в этой сессии проект, проект из списка
+      // или временная папка импорта; файл - только внутри него по настоящим путям (ревью 30.10, Б16).
       if (req.method === 'GET' && url.pathname === '/api/source') {
-        const root = path.resolve(String(url.searchParams.get('path') || ''));
-        const file = path.resolve(root, String(url.searchParams.get('file') || ''));
-        if (!isDir(root) || !file.startsWith(root + path.sep)) return send(res, 403, { error: 'outside the project' });
+        const root = knownRoot(String(url.searchParams.get('path') || ''));
+        if (!root) return send(res, 403, { error: 'not a known project' });
+        const rel = String(url.searchParams.get('file') || '');
+        const file = safepath.fileInside(root, rel);
+        if (!file) {
+          const plain = path.resolve(root, rel);
+          return send(res, rel && safepath.within(plain, root) && !fs.existsSync(plain) ? 404 : 403, { error: 'outside the project' });
+        }
         const text = readText(file, 1024 * 1024);
         if (text === null) return send(res, 404, { error: 'no such text file' });
         return send(res, 200, { file: path.relative(root, file).replace(/\\/g, '/'), text });

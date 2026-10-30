@@ -65,4 +65,20 @@ function lastCommitTime(root) {
   return Number.isFinite(n) && n > 0 ? n * 1000 : null;
 }
 
-module.exports = { githubRepos, isPublished, giteaRepo, branchExists, headSha, currentBranch, lastCommitTime, PRIVATE_HOST };
+// Работа идёт не в текущей ветке: другая локальная ветка впереди на >= minAhead коммитов, а в текущей
+// мало файлов (ревью 30.10, Б6: TennisAi - main пуст, всё в dev / worktree wip). Возвращает имя ветки или null.
+function workBranch(root, { minAhead = 5, maxFiles = 10 } = {}) {
+  const cur = currentBranch(root);
+  const files = git(root, ['ls-files']);
+  if (files === null || files.split(/\r?\n/).filter(Boolean).length > maxFiles) return null;
+  const heads = git(root, ['for-each-ref', '--format=%(refname:short)', 'refs/heads']);
+  let best = null;
+  for (const b of String(heads || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean)) {
+    if (b === cur) continue;
+    const n = Number(String(git(root, ['rev-list', '--count', `HEAD..${b}`]) || '0').trim());
+    if (n >= minAhead && (!best || n > best.n)) best = { b, n };
+  }
+  return best ? best.b : null;
+}
+
+module.exports = { githubRepos, isPublished, giteaRepo, branchExists, headSha, currentBranch, lastCommitTime, workBranch, PRIVATE_HOST };

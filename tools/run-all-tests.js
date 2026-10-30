@@ -12,75 +12,9 @@ const { listProjects } = require('../src/core/projects');
 const { runners } = require('../src/core/deep');
 const { makeContext } = require('../src/core/context');
 
-const LANG = { python: 'Python', js: 'JS', csharp: 'C#', mods: 'моды' };
-
-function stamp(d = new Date()) {
-  const p = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}`;
-}
-
-function pct(x) {
-  return x === null || x === undefined ? '-' : `${String(x).replace('.', ',')} %`;
-}
-
-// Один прогон -> строка отчёта.
-function describe(r) {
-  if (!r || !r.found) return null;
-  const s = r.summary;
-  const cov = r.coverage || {};
-  return {
-    lang: LANG[r.lang] || r.lang,
-    ran: !!s,
-    total: s ? s.total : null,
-    passed: s ? s.passed : null,
-    failed: s ? s.failed : null,
-    skipped: s ? s.skipped : null,
-    seconds: s && s.time !== undefined ? Math.round(s.time) : null,
-    coreBranches: cov.core ? cov.core.branches : null,
-    allBranches: cov.all ? cov.all.branches : null,
-    red: (r.tests || []).filter((t) => t.status === 'failed').map((t) => t.name).slice(0, 10),
-    notes: [...(r.notes || []), ...(r.missing && r.missing.length ? [`нет модулей: ${r.missing.join(', ')}`] : [])],
-  };
-}
-
-function verdict(rows) {
-  if (!rows.length) return 'тестов нет';
-  if (rows.some((x) => !x.ran)) return 'НЕ ЗАПУСТИЛИСЬ';
-  if (rows.some((x) => x.failed > 0)) return 'КРАСНЫЕ';
-  return 'зелёные';
-}
-
-function markdown(res) {
-  const lines = [`# Прогон тестов всех проектов - ${stamp(new Date(res.started)).replace(/^(\d+)-(\d+)-(\d+)_(\d+)-(\d+)$/, '$3.$2.$1 $4:$5')}`, ''];
-  const done = res.projects.length;
-  const red = res.projects.filter((p) => p.verdict === 'КРАСНЫЕ').length;
-  const broken = res.projects.filter((p) => p.verdict === 'НЕ ЗАПУСТИЛИСЬ').length;
-  lines.push(`Проектов: ${done} из ${res.total}${res.finished ? '' : ' (прогон ещё идёт или оборвался)'}; красных: ${red}; не запустились: ${broken}.`);
-  lines.push('Покрытие - по ветвям (ядро / весь код без окон). Красные тесты - до 10 имён.', '');
-  lines.push('| Проект | Итог | Язык | Тестов | Прошло | Упало | Пропущено | Время | Ядро | Без окон |');
-  lines.push('|---|---|---|---|---|---|---|---|---|---|');
-  for (const p of res.projects) {
-    if (!p.runs.length) { lines.push(`| ${p.title} | ${p.verdict} | - | - | - | - | - | - | - | - |`); continue; }
-    for (const r of p.runs) {
-      const n = (v) => (v === null || v === undefined ? '-' : v);
-      lines.push(`| ${p.title} | ${p.verdict} | ${r.lang} | ${n(r.total)} | ${n(r.passed)} | ${n(r.failed)} | ${n(r.skipped)} | ${r.seconds === null ? '-' : `${r.seconds} с`} | ${pct(r.coreBranches)} | ${pct(r.allBranches)} |`);
-    }
-  }
-  const bad = res.projects.filter((p) => p.verdict === 'КРАСНЫЕ' || p.verdict === 'НЕ ЗАПУСТИЛИСЬ' || p.error);
-  if (bad.length) {
-    lines.push('', '## Что не так', '');
-    for (const p of bad) {
-      lines.push(`### ${p.title}`, `Папка: ${p.rel}`);
-      if (p.error) lines.push(`- ошибка прогона: ${p.error}`);
-      for (const r of p.runs) {
-        if (r.red.length) lines.push(`- ${r.lang}, упали: ${r.red.join('; ')}`);
-        if (r.notes.length) lines.push(`- ${r.lang}, заметки: ${r.notes.join('; ')}`);
-      }
-      lines.push('');
-    }
-  }
-  return `${lines.join('\n')}\n`;
-}
+const { describe, verdict, markdown, stamp } = require('../src/core/runall');
+const { workBranch } = require('../src/core/repo');
+const { noteText } = require('../src/core/tests/notes');
 
 async function main(argv) {
   const only = (() => { const i = argv.indexOf('--only'); return i >= 0 ? argv[i + 1].split(',').map((s) => s.trim().toLowerCase()) : null; })();
@@ -112,6 +46,11 @@ async function main(argv) {
       }
     } catch (e) {
       entry.error = String((e && e.message) || e);
+    }
+    // Пусто в текущей ветке, работа в другой (TennisAi: dev / worktree wip) - сказать прямо (Б6).
+    if (!entry.runs.length) {
+      const wb = workBranch(p.path);
+      if (wb) entry.note = noteText(`work-in-branch:${wb}`);
     }
     entry.verdict = entry.error && !entry.runs.length ? 'НЕ ЗАПУСТИЛИСЬ' : verdict(entry.runs);
     entry.seconds = Math.round((Date.now() - t0) / 1000);

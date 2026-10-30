@@ -272,17 +272,17 @@ test('tests section from ready run results: not run, red without names, no core 
     const sec = (runs) => testsSection.analyze(d, { ...QUIET, testRuns: runs });
     const st = (r, id) => r.checks.find((c) => c.id === id);
     let r = sec({ python: { lang: 'python', found: true, ran: false, notes: ['exit 3'] } });
-    assert.deepStrictEqual(r.findings.filter((f) => f.rule === 'tests.notRun').map((f) => f.params.why), ['exit 3']);
+    assert.deepStrictEqual(r.findings.filter((f) => f.rule === 'tests.notRun').map((f) => f.params.why), [{ ru: 'код выхода 3', en: 'exit code 3' }], 'the reason is said in words');
     assert.strictEqual(st(r, 'testsGreen').status, 'fail');
-    r = sec({ python: { lang: 'python', found: true, ran: true, summary: { failed: 2 }, tests: [], coverage: cov(95, 85, false), slow: [{ name: 's', time: 7 }], mutants: { caught: 4, total: 4 } } });
+    r = sec({ python: { lang: 'python', found: true, ran: true, summary: { total: 3, failed: 2 }, tests: [], coverage: cov(95, 85, false), slow: [{ name: 's', time: 7 }], mutants: { caught: 4, total: 4 } } });
     assert.strictEqual(r.findings.find((f) => f.rule === 'tests.red').params.list, '?');
     assert.strictEqual(st(r, 'coverCore').note.ru, 'ядро не выделено папкой - считается весь код без окон');
     assert.strictEqual(st(r, 'mutants').status, 'ok');
     assert.ok(r.findings.some((f) => f.rule === 'tests.slow'));
-    r = sec({ python: { lang: 'python', found: true, ran: true, summary: { failed: 0 }, tests: [], coverage: cov(40, 50, true), mutants: { caught: null, total: null } } });
+    r = sec({ python: { lang: 'python', found: true, ran: true, summary: { total: 3, failed: 0 }, tests: [], coverage: cov(40, 50, true), mutants: { caught: null, total: null } } });
     assert.deepStrictEqual(r.findings.filter((f) => f.rule.startsWith('tests.cover')).map((f) => [f.rule, f.level]), [['tests.coverCore', 'A'], ['tests.coverAll', 'B']]);
     assert.strictEqual(st(r, 'mutants').note.ru, 'скрипт мутантов отработал, но итог не прочитан');
-    r = sec({ python: { lang: 'python', found: true, ran: true, summary: { failed: 0 }, tests: [], notes: ['no-coverage'], flaky: [], probe: [{ name: 'f', caught: true }] } });
+    r = sec({ python: { lang: 'python', found: true, ran: true, summary: { total: 3, failed: 0 }, tests: [], notes: ['no-coverage'], flaky: [], probe: [{ name: 'f', caught: true }] } });
     assert.ok(r.findings.some((f) => f.rule === 'tests.noCoverage'));
     assert.strictEqual(st(r, 'flaky').status, 'ok');
     assert.strictEqual(st(r, 'probe').status, 'ok');
@@ -304,20 +304,20 @@ function fakePy(answers) {
 test('python run with a fake interpreter: no python, unittest only, cancel, timeout, unreadable mutants', async () => {
   const d = tmpDir('ps-pyfake-');
   try {
-    writeFiles(d, { 'tests/test_a.py': 'def test_a():\n    assert True\n', 'tools/mutate.py': '' });
+    writeFiles(d, { 'tests/test_a.py': 'import unittest\n\n\nclass T(unittest.TestCase):\n    def test_a(self):\n        self.assertTrue(True)\n', 'tools/mutate.py': '' });
     const ctx = makeContext(d);
     const go = (answers, deep) => py.analyze(d, { files: ctx.files, read: (f) => ctx.read(f), python: { exe: 'py', own: true, venv: '.venv' }, runAsync: fakePy(answers), deep });
     assert.deepStrictEqual((await go([[/find_spec/, { code: 1, stdout: '' }]])).notes, ['no-python']);
     const ut = await go([[/find_spec/, { code: 0, stdout: '\n\n' }], [/unittest/, { code: 0, stdout: '', stderr: 'Ran 3 tests in 0.2s\n\nOK' }]]);
     assert.strictEqual(ut.runner, 'unittest');
-    assert.deepStrictEqual(ut.notes, ['no-pytest', 'no-coverage']);
+    assert.deepStrictEqual(ut.notes, ['venv-no-pytest:.venv', 'no-coverage']);
     assert.deepStrictEqual(ut.summary, { total: 3, passed: 3, failed: 0, skipped: 0, time: 0.2 });
     assert.strictEqual(ut.python, '.venv');
     assert.strictEqual(ut.mutantScript, 'tools/mutate.py');
     const cancelled = await go([[/find_spec/, { code: 0, stdout: 'pytest\n' }], [/pytest/, { cancelled: true, stdout: '', stderr: '' }]]);
     assert.ok(cancelled.notes.includes('cancelled'));
     const slow = await go([[/find_spec/, { code: 0, stdout: 'pytest\n' }], [/-m pytest/, { timedOut: true, code: null, stdout: 'x', stderr: '' }]]);
-    assert.ok(slow.notes.includes('timeout'));
+    assert.ok(slow.notes.includes('timeout:15'));
     assert.ok(slow.notes.includes('exit null'));
     const mut = await go([[/find_spec/, { code: 0, stdout: '\n\n' }], [/unittest/, { code: 0, stdout: '', stderr: 'Ran 1 test in 0.1s\n\nOK' }], [/mutate\.py/, { code: 0, stdout: 'done', stderr: '' }]], { mutants: true });
     assert.deepStrictEqual(mut.mutants, { caught: null, total: null, script: 'tools/mutate.py' });
