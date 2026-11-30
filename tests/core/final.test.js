@@ -148,6 +148,43 @@ test('rating: every project once, languages, cancel stops; last rating is saved'
   } finally { rm(root); rm(data); }
 });
 
+test('rating: branch coverage and mutants go from the deep report (tests section runs) to the rating file; not measured - null, not 0; worst language counts', async () => {
+  const root = tmpDir('ps-rate-cov-');
+  const data = tmpDir('ps-rate-cov-data-');
+  try {
+    const projects = path.join(root, 'Projects');
+    for (const n of ['A', 'B', 'C']) fixtureRepo('good', [], path.join(projects, 'Apps', n));
+    const settings = { ...QUIET, projectsRoot: projects, owners: [], skip: [], dataDir: data };
+    const { slimRun } = require('../../src/core/analyzers/tests');
+    const runsOf = {
+      A: [slimRun({ lang: 'python', ran: true, coverage: { core: { branches: 93.4 }, all: { branches: 85 }, coreFound: true }, mutants: { total: 12, caught: 11 } }),
+        slimRun({ lang: 'js', ran: true, coverage: { core: { branches: 91 }, all: { branches: 79.5 }, coreFound: true } })],
+      B: [slimRun({ lang: 'python', ran: true, mutants: { total: null, caught: 0 } })],
+      C: [],
+    };
+    const full = await rating.rateAll(settings, {
+      full: true, saveHistory: false,
+      score: async (dir) => {
+        const rep = scoreProject(dir, { ...settings, quick: true });
+        const t = rep.sections.find((s) => s.id === 'tests');
+        const runs = runsOf[path.basename(dir)];
+        if (runs.length) t.runs = runs; else delete t.runs;
+        return rep;
+      },
+    });
+    const by = Object.fromEntries(full.rows.map((x) => [x.name, x]));
+    assert.deepStrictEqual(by.A.cover, { core: 91, all: 79.5 }, 'худший язык');
+    assert.deepStrictEqual(by.A.mutants, { total: 12, caught: 11 });
+    assert.strictEqual(by.B.cover, null); assert.strictEqual(by.B.mutants, null, 'итог мутантов не прочитан - не замер');
+    assert.strictEqual(by.C.cover, null); assert.strictEqual(by.C.mutants, null);
+    const saved = JSON.parse(fs.readFileSync(rating.ratingFile(settings, true), 'utf8'));
+    assert.deepStrictEqual(saved.rows.map((x) => [x.name, x.cover, x.mutants]).sort(), [['A', { core: 91, all: 79.5 }, { total: 12, caught: 11 }], ['B', null, null], ['C', null, null]]);
+    assert.ok(saved.rows.every((x) => 'cover' in x && 'mutants' in x), 'поля есть всегда (null), бот отличает «не мерили»');
+    assert.deepStrictEqual(rating.testFacts({ sections: [{ id: 'tests', runs: [slimRun({ coverage: { core: { branches: null }, all: { branches: 70 } } })] }] }).cover, { core: null, all: 70 });
+    assert.deepStrictEqual(rating.testFacts({ sections: [] }), { cover: null, mutants: null });
+  } finally { rm(root); rm(data); }
+});
+
 test('import by link: only http(s) and ssh, file:// and options refused; clone goes to a temp folder', async () => {
   for (const u of ['file:///c/x', '-upload-pack=evil', 'ext::sh -c x', 'C:\\repo']) {
     await assert.rejects(importer.cloneRepo(u, {}), (e) => e.code === 'EBADURL');
