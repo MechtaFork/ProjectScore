@@ -14,6 +14,7 @@ const ROOT = path.join(__dirname, '..');
 const T = (name) => `tests/core/${name}.test.js`;
 
 const MUTANTS = [
+  { name: 'П-436: AKIA inside base64 is a key', file: 'src/core/analyzers/security.js', from: "re: /(?<![A-Za-z0-9+/])AKIA[0-9A-Z]{16}(?![A-Za-z0-9+/=])/ }", to: "re: /AKIA[0-9A-Z]{16}/ }", test: T('security') },
   { name: 'Б19: half checked counts as well checked', file: 'src/core/format.js', from: 'return c.total > 0 && c.done * 2 > c.total;', to: 'return c.total > 0 && c.done * 2 >= c.total;', test: T('final') },
   { name: 'Б19: skipped checks counted as done', file: 'src/core/format.js', from: 'return { done: need.filter((c) => c.status === \'ok\' || c.status === \'fail\').length, total: need.length };', to: 'return { done: need.filter((c) => c.status !== \'skip\' || true).length, total: need.length };', test: T('final') },
   { name: 'Б19: na counted as needed', file: 'src/core/format.js', from: 'const need = checks.filter((c) => c.status !== \'na\');', to: 'const need = checks;', test: T('final') },

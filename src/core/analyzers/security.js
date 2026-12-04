@@ -26,7 +26,9 @@ const BINARY_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.ico', '.webp', '.
 
 // Шаблоны секретов. Имена сервисов - в сообщении находки.
 const SECRETS = [
-  { kind: 'AWS', re: /AKIA[0-9A-Z]{16}/ },
+  // Ключ AWS стоит отдельно; внутри длинного base64 (сетки моделей .glb.js Хаба, MechLab, GoingBoy) AKIA... - просто
+  // буквы данных (П-436): по краям ключа не должно быть символов base64.
+  { kind: 'AWS', re: /(?<![A-Za-z0-9+/])AKIA[0-9A-Z]{16}(?![A-Za-z0-9+/=])/ },
   { kind: 'GitHub', re: /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{50,})/ },
   { kind: 'Anthropic', re: /sk-ant-[A-Za-z0-9_-]{20,}/ },
   { kind: 'OpenAI', re: /\bsk-(?!ant-)(?:proj-)?[A-Za-z0-9_-]{32,}/ },
