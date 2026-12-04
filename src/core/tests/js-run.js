@@ -155,7 +155,30 @@ function parseIstanbul(json, root, read) {
 }
 
 function npmCommand(script) {
+  if (script === NODE_TEST) return 'node --test';
   return `npm run ${script} --silent`;
+}
+
+// Нет скрипта test, но тесты на node:test есть (ревью 30.10, В10: DachaSite - tests/ со своим package.json
+// и скриптом-заглушкой npm). Тогда запускаем сам `node --test` в папке тестов (или в корне, если там нет
+// package.json): он найдёт *.test.js сам. Зависимости - из package.json этой папки.
+const NODE_TEST = '__node_test__';
+const NODE_TEST_RE = /require\(\s*['"]node:test['"]\s*\)|from\s+['"]node:test['"]/;
+function nodeTestPackages(files, read, testFilesList) {
+  const dirs = new Set();
+  for (const f of testFilesList) {
+    if (!NODE_TEST_RE.test(read(f) || '')) continue;
+    const d = path.posix.dirname(f);
+    dirs.add(files.includes(`${d}/package.json`) ? d : '');
+  }
+  return [...dirs].sort().map((dir) => {
+    let deps = [];
+    try {
+      const j = JSON.parse(read(dir ? `${dir}/package.json` : 'package.json') || '{}');
+      deps = Object.keys(Object.assign({}, j.dependencies, j.devDependencies));
+    } catch { deps = []; }
+    return { dir, name: `node --test (${dir || '.'})`, scripts: {}, deps, plan: { unit: NODE_TEST, web: null, app: null } };
+  });
 }
 
 // Один скрипт в копии под c8: { parsed, files, output, code, timedOut, cancelled }.
@@ -192,7 +215,12 @@ async function analyze(root, opts = {}) {
   const result = { lang: 'js', found: tf.length > 0, testFiles: tf.length, notes: [], packages: [] };
   if (!result.found) return result;
   const pkgs = packages(files, read).map((p) => Object.assign(p, { plan: plan(p) })).filter((p) => p.plan.unit || p.plan.web || p.plan.app);
-  if (pkgs.length === 0) { result.notes.push('no-test-script'); return result; }
+  if (pkgs.length === 0) {
+    const nt = nodeTestPackages(files, read, tf);
+    if (nt.length === 0) { result.notes.push('no-test-script'); return result; }
+    pkgs.push(...nt);
+    result.notes.push(`node-test-direct:${nt.map((p) => p.dir || '.').join(',')}`);
+  }
   const deep = opts.deep || {};
   const progress = opts.onProgress || (() => {});
   const copy = common.copyProject(root);
@@ -211,7 +239,18 @@ async function analyze(root, opts = {}) {
       const info = { dir: p.dir || '.', unit: p.plan.unit, web: p.plan.web, app: p.plan.app, ran: [] };
       result.packages.push(info);
       // Зависимости не поставлены (нет node_modules): прогон дал бы ложные красные.
-      if ((p.plan.unit || p.plan.web) && p.deps.length && !fs.existsSync(path.join(root, p.dir, 'node_modules'))) {
+      // По кнопке «Поставить зависимости во временной копии» (ревью 30.10, Б7, ответ Алексея «3») - npm ci
+      // в КОПИИ (проект не трогается), без скриптов установки пакетов (чужой код не исполняется при установке).
+      if ((p.plan.unit || p.plan.web) && p.deps.length && !fs.existsSync(path.join(root, p.dir, 'node_modules')) && deep.deps) {
+        progress('tests.deps');
+        const cwd = path.join(copy.dir, p.dir);
+        const lock = fs.existsSync(path.join(cwd, 'package-lock.json'));
+        const ir = await (opts.runAsync || runAsync)(lock ? 'npm ci --no-audit --no-fund --ignore-scripts' : 'npm install --no-audit --no-fund --ignore-scripts', [],
+          { cwd, shell: true, timeout: opts.depsTimeout || 15 * 60000, signal: opts.signal, env: Object.assign({}, process.env, { CI: '1' }) });
+        if (ir.cancelled) { result.notes.push('cancelled'); return result; }
+        if (ir.code === 0 && !ir.timedOut && fs.existsSync(path.join(cwd, 'node_modules'))) result.notes.push(`deps-in-copy:${p.dir || '.'}`);
+        else { result.notes.push(`deps-failed:${p.dir || '.'}`); result.output = `${ir.stdout || ''}\n${ir.stderr || ''}`.slice(-4000); continue; }
+      } else if ((p.plan.unit || p.plan.web) && p.deps.length && !fs.existsSync(path.join(root, p.dir, 'node_modules'))) {
         result.missing = [...new Set([...(result.missing || []), `node_modules (${p.dir || '.'}: npm ci)`])];
         result.notes.push(`no-node-modules:${p.dir || '.'}`);
         continue;

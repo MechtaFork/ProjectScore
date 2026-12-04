@@ -149,6 +149,9 @@ function braceFunctions(code, re, nameGroups) {
   re.lastIndex = 0;
   let m;
   while ((m = re.exec(code)) !== null) {
+    // `setTimeout(function () {...})` - это вызов, а не метод «setTimeout»: внутри скобок функция без имени
+    // (ревью 30.10, В1). Ищем дальше с открывающей скобки - найдётся сама безымянная функция.
+    if (m[3] && /\bfunction\b/.test(m[0].slice(m[0].indexOf('(')))) { re.lastIndex = m.index + m[0].indexOf('(') + 1; continue; }
     const name = nameGroups.map((g) => m[g]).find(Boolean) || '(anonymous)';
     if (JS_KEYWORDS.has(name)) continue;
     const open = m.index + m[0].length - 1;

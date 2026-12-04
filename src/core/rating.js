@@ -9,6 +9,8 @@ const { scoreProject } = require('./report');
 const { listProjects } = require('./projects');
 const { dataDir } = require('./settings');
 const history = require('./history');
+const { overall } = require('./score');
+const { wellChecked } = require('./format');
 
 const LANG_BY_EXT = { '.py': 'Python', '.js': 'JS', '.mjs': 'JS', '.cjs': 'JS', '.ts': 'JS', '.cs': 'C#', '.lua': 'Lua' };
 
@@ -45,14 +47,23 @@ function testFacts(report) {
   };
 }
 
+// Рейтинг сравнивает только то, что проверено толком (Б19, ответ «1»): раздел, где сделано не больше половины
+// проверок, в строке - null («мало проверено»), и в общий балл рейтинга не идёт. «Модели» с весом - своя колонка.
 function row(p, report) {
   const tf = testFacts(report);
+  const good = report.sections.filter((s) => wellChecked(s));
+  const mdl = report.extras && report.extras.models;
+  const models = mdl && mdl.weight && typeof mdl.score === 'number' ? mdl.score : null;
+  const ov = overall(good, models === null ? [] : [{ id: 'models', weight: mdl.weight, score: models }]);
   return {
     path: p.path, rel: p.rel, name: p.name, title: p.title, group: p.group,
     langs: languages(report),
-    overall: report.overall.score,
-    checkedWeight: report.overall.checkedWeight,
-    sections: Object.fromEntries(report.sections.map((s) => [s.id, s.score])),
+    overall: ov.score,
+    overallAll: report.overall.score,
+    checkedWeight: ov.checkedWeight,
+    sections: Object.fromEntries(report.sections.map((s) => [s.id, wellChecked(s) ? s.score : null])),
+    checked: Object.fromEntries(report.sections.map((s) => [s.id, s.checked ? [s.checked.done, s.checked.total] : null])),
+    models,
     counts: report.counts,
     cover: tf.cover,
     mutants: tf.mutants,

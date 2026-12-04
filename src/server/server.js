@@ -165,7 +165,7 @@ function handler(settings, getPort, queue = createQueue(), state = { lan: null }
         // Код по ссылке или из ZIP запускается только после подтверждения кнопкой.
         if (untrusted.has(dir.toLowerCase()) && body.confirm !== true) return send(res, 409, { error: 'confirm required', untrusted: true });
         const p = body.parts && typeof body.parts === 'object' ? body.parts : {};
-        const parts = { tests: p.tests !== false, flaky: !!p.flaky, probe: !!p.probe, mutants: !!p.mutants, full: !!p.full, look: !!p.look, speed: !!p.speed };
+        const parts = { tests: p.tests !== false, flaky: !!p.flaky, probe: !!p.probe, mutants: !!p.mutants, full: !!p.full, look: !!p.look, speed: !!p.speed, deps: !!p.deps };
         const job = queue.add('deep', path.basename(dir), ({ signal, progress }) => deepScore(dir, Object.assign({}, settings, { parts, signal, onProgress: progress })).then(remember));
         return send(res, 202, { id: job.id });
       }

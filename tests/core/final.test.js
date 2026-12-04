@@ -48,6 +48,58 @@ async function waitJob(port, id) {
   throw new Error('job timeout');
 }
 
+// ---- ревью 30.10, Б19 (ответ Алексея «1»): «проверено N из M»; мало проверено - не сильная сторона и не в рейтинге ----
+const fmt = require('../../src/core/format');
+const chk = (st) => st.map((x, i) => ({ id: 'c' + i, status: x }));
+test('Б19: checked counts only needed checks (na out); well checked only when more than half done', () => {
+  assert.deepStrictEqual(fmt.checkedOf(chk(['ok', 'skip', 'skip', 'skip', 'skip'])), { done: 1, total: 5 });
+  assert.deepStrictEqual(fmt.checkedOf(chk(['ok', 'fail', 'na', 'na', 'skip'])), { done: 2, total: 3 });
+  assert.deepStrictEqual(fmt.checkedOf([]), { done: 0, total: 0 });
+  const sec = (st) => ({ score: 100, checked: fmt.checkedOf(chk(st)) });
+  assert.strictEqual(fmt.wellChecked(sec(['ok', 'skip', 'skip', 'skip', 'skip'])), false, '1 из 5');
+  assert.strictEqual(fmt.wellChecked(sec(['ok', 'ok', 'skip', 'skip'])), false, 'ровно половина - мало');
+  assert.strictEqual(fmt.wellChecked(sec(['ok', 'ok', 'fail', 'skip', 'skip'])), true, '3 из 5');
+  assert.strictEqual(fmt.wellChecked(sec(['na', 'na'])), false, 'нечего проверять');
+  assert.strictEqual(fmt.wellChecked({ score: 80 }), true, 'старый отчёт без checked - как раньше');
+  assert.strictEqual(fmt.wellChecked({ score: null }), false);
+  assert.strictEqual(fmt.wellChecked(null), null);
+  fc.assert(fc.property(fc.array(fc.constantFrom('ok', 'fail', 'skip', 'na'), { maxLength: 12 }), (st) => {
+    const c = fmt.checkedOf(chk(st));
+    return c.done <= c.total && c.total === st.filter((x) => x !== 'na').length
+      && fmt.wellChecked({ score: 1, checked: c }) === (c.total > 0 && 2 * c.done > c.total);
+  }), { numRuns: 200, seed: 19 });
+  // каждый раздел настоящего отчёта знает, сколько проверено
+  const rep = scoreProject(path.join(FIXTURES, 'version-mismatch'), { ...QUIET });
+  for (const x of rep.sections) assert.ok(x.checked && x.checked.done <= x.checked.total, x.id);
+});
+
+test('Б19: 100 by one check of five is not a strength; a well checked 90 is', () => {
+  const sect = (id, score, st) => ({ id, score, weight: 10, checks: chk(st).map((c) => Object.assign(c, { name: { ru: 'Проверка ' + c.id, en: 'Check ' + c.id } })), findings: [], lost: {}, checked: fmt.checkedOf(chk(st)) });
+  const rep = { sections: [sect('look', 100, ['ok', 'skip', 'skip', 'skip', 'skip']), sect('docs', 90, ['ok', 'ok', 'ok', 'skip'])] };
+  const s = summary.strengths(rep);
+  assert.deepStrictEqual(s.map((x) => x.section), ['docs']);
+});
+
+test('Б19: rating row - weakly checked sections are null and out of its overall; Models get their own column', () => {
+  const sect = (id, weight, score, done, total) => ({ id, weight, score, checks: [], findings: [], lost: {}, checked: { done, total } });
+  const rep = {
+    sections: [sect('tests', 35, 60, 4, 5), sect('look', 10, 100, 1, 5), sect('build', 10, 100, 0, 4), sect('code', 20, 80, 3, 3)],
+    overall: { score: 77, checkedWeight: 75 },
+    extras: { models: { weight: 10, score: 40 } },
+    counts: {},
+  };
+  const r = rating.row({ path: '/p', rel: 'p', name: 'p', title: 'P', group: 'Apps' }, rep);
+  assert.deepStrictEqual(r.sections, { tests: 60, look: null, build: null, code: 80 });
+  assert.deepStrictEqual(r.checked, { tests: [4, 5], look: [1, 5], build: [0, 4], code: [3, 3] });
+  assert.strictEqual(r.models, 40);
+  assert.strictEqual(r.overall, Math.round((60 * 35 + 80 * 20 + 40 * 10) / 65), 'только толком проверенное + модели');
+  assert.strictEqual(r.checkedWeight, 65);
+  assert.strictEqual(r.overallAll, 77, 'общий балл проекта как в его отчёте - рядом');
+  const noModels = rating.row({ path: '/p' }, Object.assign({}, rep, { extras: { models: { weight: 0, score: 40 } } }));
+  assert.strictEqual(noModels.models, null);
+  assert.strictEqual(noModels.overall, Math.round((60 * 35 + 80 * 20) / 55));
+});
+
 test('summary: strengths from high sections, weaknesses from A and B findings, points lost add up', () => {
   const rep = scoreProject(path.join(FIXTURES, 'version-mismatch'), { ...QUIET });
   const s = rep.summary;

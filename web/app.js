@@ -257,6 +257,11 @@
         bar.append(fill);
       }
       li.append(name, val, bar);
+      // Б19: сколько проверок сделано; не больше половины - пометка «мало проверено».
+      if (!none && s.checked && s.checked.total) {
+        const few = s.checked.done * 2 <= s.checked.total;
+        li.append(el('small', `sec-checked${few ? ' few' : ''}`, t(few ? 'result.checkedFew' : 'result.checkedOf', { d: s.checked.done, t: s.checked.total })));
+      }
       if (!none && s.note) li.append(el('small', 'sec-note', s.note[L]));
       ul.append(li);
     }
@@ -492,9 +497,12 @@
     // Таблица «проекты x разделы» цветом, сортировка по столбцу.
     // В узком окне все семь разделов не влезают: остаются общий балл и выбранный раздел.
     const shownSecs = window.innerWidth < 900 ? (state.ratingSection ? [state.ratingSection] : []) : SECS;
-    const cols = [t('rating.project'), t('rating.overall'), ...shownSecs.map((x) => t(`short.${x}`))];
+    // «Модели» - своя колонка, если хоть у одного проекта они с весом (ревью 30.10, Б19).
+    const withModels = window.innerWidth >= 900 && !state.ratingSection && rows.some((x) => typeof x.models === 'number');
+    const cols = [t('rating.project'), t('rating.overall'), ...shownSecs.map((x) => t(`short.${x}`)), ...(withModels ? [t('short.models')] : [])];
     if (state.ratingSort.col > cols.length - 1) state.ratingSort = { col: 1, desc: true };
-    const sortKey = (x) => (state.ratingSort.col === 1 ? x.overall : state.ratingSort.col === 0 ? x.title : x.sections[shownSecs[state.ratingSort.col - 2]]);
+    const sortKey = (x) => (state.ratingSort.col === 1 ? x.overall : state.ratingSort.col === 0 ? x.title
+      : state.ratingSort.col - 2 < shownSecs.length ? x.sections[shownSecs[state.ratingSort.col - 2]] : x.models);
     rows = rows.slice().sort((a, b) => {
       const va = sortKey(a);
       const vb = sortKey(b);
@@ -503,7 +511,7 @@
       const nb = vb === null || vb === undefined ? -1 : vb;
       return state.ratingSort.desc ? nb - na : na - nb;
     });
-    const tableRows = rows.map((x) => ({ label: x.title || x.name, cells: [x.overall, ...shownSecs.map((s) => x.sections[s])], onClick: () => { state.view = 'project'; $('path').value = x.path; score(x.path); } }));
+    const tableRows = rows.map((x) => ({ label: x.title || x.name, cells: [x.overall, ...shownSecs.map((s) => x.sections[s]), ...(withModels ? [typeof x.models === 'number' ? x.models : null] : [])], onClick: () => { state.view = 'project'; $('path').value = x.path; score(x.path); } }));
     p.append(chartBox(t('charts.table'), C.table(cols, tableRows, { sorted: state.ratingSort.col, desc: state.ratingSort.desc, onSort: (i) => { state.ratingSort = { col: i, desc: state.ratingSort.col === i ? !state.ratingSort.desc : i !== 0 }; renderResult(); } }), 'table-box'));
     const ranked = rows.filter((x) => valOf(x) !== null && valOf(x) !== undefined).sort((a, b) => valOf(b) - valOf(a));
     p.append(chartBox(t('charts.rating'), C.bars(ranked.map((x) => ({ label: x.title || x.name, value: valOf(x), color: C.scoreColor(valOf(x)) })), { max: 100 }), 'rank-box'));
@@ -621,7 +629,7 @@
     p.dataset.run = '1';
     p.append(el('h2', null, t('run.title')), el('p', 'hint', t('run.hint')));
     const opts = el('div', 'run-opts');
-    for (const k of ['look', 'speed', 'flaky', 'probe', 'mutants', 'full']) {
+    for (const k of ['look', 'speed', 'flaky', 'probe', 'mutants', 'full', 'deps']) {
       const lab = el('label', 'check');
       const box = document.createElement('input');
       box.type = 'checkbox';
@@ -641,6 +649,15 @@
     go.disabled = !!active;
     go.addEventListener('click', () => startRun(false));
     row.append(go);
+    // Б7: тесты не запустились без node_modules - кнопка «поставить зависимости во временной копии и прогнать».
+    const tnotes = ((state.report && state.report.sections.find((x) => x.id === 'tests')) || {}).runs || [];
+    if (!active && !state.runOpts.deps && tnotes.some((x) => (x.notes || []).some((n) => String(n).startsWith('no-node-modules')))) {
+      const dep = el('button', 'btn', t('run.depsGo'));
+      dep.type = 'button';
+      dep.id = 'run-deps';
+      dep.addEventListener('click', () => { state.runOpts.deps = true; startRun(false); });
+      row.append(dep);
+    }
     if (active) {
       const cancel = el('button', 'btn', t('run.cancel'));
       cancel.type = 'button';
@@ -917,6 +934,6 @@
     renderProjects();
   }
 
-  window.ProjectScoreApp = { setTheme, setLang, score, state, showView };
+  window.ProjectScoreApp = { setTheme, setLang, score, state, showView, renderResult };
   init();
 }());

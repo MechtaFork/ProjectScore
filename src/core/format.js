@@ -69,16 +69,29 @@ function sectionScore(checks, findings) {
   return Math.max(0, 100 - deductions(findings).total);
 }
 
+// Сколько проверок раздела сделано из нужных этому проекту (ревью 30.10, Б19; ответ Алексея «1»):
+// na - не нужна и не считается, skip - не сделана. Балл раздела, где сделано не больше половины, -
+// не «сильная сторона» и не идёт в рейтинг (по одной проверке из пяти 100 - не качество).
+function checkedOf(checks) {
+  const need = checks.filter((c) => c.status !== 'na');
+  return { done: need.filter((c) => c.status === 'ok' || c.status === 'fail').length, total: need.length };
+}
+function wellChecked(section) {
+  const c = section && section.checked;
+  if (!c || typeof c.done !== 'number' || typeof c.total !== 'number') return section && section.score !== null && section.score !== undefined;
+  return c.total > 0 && c.done * 2 > c.total;
+}
+
 function sectionResult(id, weight, checks, findings, extra = {}) {
   const order = { A: 0, B: 1, V: 2 };
   const sorted = findings.slice().sort((a, b) => order[a.level] - order[b.level]
     || String(a.file).localeCompare(String(b.file)) || (a.line || 0) - (b.line || 0));
   const score = sectionScore(checks, findings);
-  return Object.assign({ id, weight, score, checks, findings: sorted, lost: deductions(findings).byRule, note: null }, extra);
+  return Object.assign({ id, weight, score, checks, findings: sorted, lost: deductions(findings).byRule, note: null, checked: checkedOf(checks) }, extra);
 }
 
 function notChecked(id, weight, stage) {
-  return { id, weight, score: null, checks: [], findings: [], lost: {}, note: noteText('stage', { stage }) };
+  return { id, weight, score: null, checks: [], findings: [], lost: {}, note: noteText('stage', { stage }), checked: { done: 0, total: 0 } };
 }
 
-module.exports = { LEVELS, POINTS, RULE_CAP, finding, check, deductions, sectionScore, sectionResult, notChecked };
+module.exports = { LEVELS, POINTS, RULE_CAP, finding, check, deductions, sectionScore, sectionResult, notChecked, checkedOf, wellChecked };

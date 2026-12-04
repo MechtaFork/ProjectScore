@@ -14,6 +14,20 @@ const ROOT = path.join(__dirname, '..');
 const T = (name) => `tests/core/${name}.test.js`;
 
 const MUTANTS = [
+  { name: 'Б19: half checked counts as well checked', file: 'src/core/format.js', from: 'return c.total > 0 && c.done * 2 > c.total;', to: 'return c.total > 0 && c.done * 2 >= c.total;', test: T('final') },
+  { name: 'Б19: skipped checks counted as done', file: 'src/core/format.js', from: 'return { done: need.filter((c) => c.status === \'ok\' || c.status === \'fail\').length, total: need.length };', to: 'return { done: need.filter((c) => c.status !== \'skip\' || true).length, total: need.length };', test: T('final') },
+  { name: 'Б19: na counted as needed', file: 'src/core/format.js', from: 'const need = checks.filter((c) => c.status !== \'na\');', to: 'const need = checks;', test: T('final') },
+  { name: 'Б19: weak section is a strength', file: 'src/core/summary.js', from: 's.score !== null && s.score >= 85 && wellChecked(s))', to: 's.score !== null && s.score >= 85)', test: T('final') },
+  { name: 'Б19: weak section stays in the rating row', file: 'src/core/rating.js', from: '[s.id, wellChecked(s) ? s.score : null]', to: '[s.id, s.score]', test: T('final') },
+  { name: 'Б19: rating overall from all sections', file: 'src/core/rating.js', from: 'const good = report.sections.filter((s) => wellChecked(s));', to: 'const good = report.sections;', test: T('final') },
+  { name: 'Б19: models not in the rating', file: 'src/core/rating.js', from: 'const models = mdl && mdl.weight && typeof mdl.score === \'number\' ? mdl.score : null;', to: 'const models = null;', test: T('final') },
+  { name: 'В4: constants are plural findings', file: 'src/core/analyzers/texts.js', from: 'if (!CONST_SLOT.test(m[1])) return m[0];', to: 'return m[0];', test: T('look-texts') },
+  { name: 'В10: no fallback to node --test', file: 'src/core/tests/js-run.js', from: '    if (nt.length === 0) { result.notes.push(\'no-test-script\'); return result; }', to: '    if (nt.length >= 0) { result.notes.push(\'no-test-script\'); return result; }', test: T('misc-branches') },
+  { name: 'В10: node --test in the root, not in tests/', file: 'src/core/tests/js-run.js', from: 'dirs.add(files.includes(`${d}/package.json`) ? d : \'\');', to: 'dirs.add(\'\');', test: T('misc-branches') },
+  { name: 'Б7: install scripts run', file: 'src/core/tests/js-run.js', from: '\'npm ci --no-audit --no-fund --ignore-scripts\'', to: '\'npm ci --no-audit --no-fund\'', test: T('misc-branches') },
+  { name: 'Б7: installed into the project itself', file: 'src/core/tests/js-run.js', from: '        const cwd = path.join(copy.dir, p.dir);', to: '        const cwd = path.join(root, p.dir);', test: T('misc-branches') },
+  { name: 'Б7: failed install still runs the tests', file: 'src/core/tests/js-run.js', from: 'result.output = `${ir.stdout || \'\'}\\n${ir.stderr || \'\'}`.slice(-4000); continue; }', to: 'result.output = `${ir.stdout || \'\'}\\n${ir.stderr || \'\'}`.slice(-4000); }', test: T('misc-branches') },
+  { name: 'В1: call named as a function', file: 'src/core/code/parse.js', from: 'if (m[3] && /\\bfunction\\b/.test(m[0].slice(m[0].indexOf(\'(\')))) { re.lastIndex = m.index + m[0].indexOf(\'(\') + 1; continue; }', to: '', test: T('code') },
   // Баллы
   { name: 'score: not checked counted as zero', file: 'src/core/score.js', from: "if (s.score === null || s.score === undefined) continue;", to: "if (s.score === undefined) continue;", test: T('score') },
   { name: 'score: divided by all weights', file: 'src/core/score.js', from: 'score: weight === 0 ? null : Math.round(sum / weight),', to: 'score: weight === 0 ? null : Math.round(sum / total),', test: T('score') },

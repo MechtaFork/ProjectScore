@@ -25,6 +25,14 @@ const TYPOS = {
 const TYPO_RE = new RegExp(`(?<![\\p{L}])(${Object.keys(TYPOS).join('|')})\\p{L}*`, 'giu');
 // Число перед существительным в родительном падеже множественного числа без выбора формы.
 const PLURAL_RE = /(\$\{[^}]+\}|\{\w+\}|%d|\{\d\})\s+(файлов|проектов|тестов|строк|минут|секунд|часов|дней|ошибок|штук|игр|ходов|очков|баллов|мест|находок|модов|коммитов|раз|правок|запусков|кадров|точек|слов)(?![\p{L}])/u;
+// Подстановка КОНСТАНТЫ ({MAX_OUTPUT_LINES}, ${MAX_LINES}) - число всегда одно, форму автор подобрал под него
+// (ревью 30.10, В4): не находка. Ищем первое совпадение не с константой.
+const CONST_SLOT = /^(?:\$\{\s*|\{)[A-Z][A-Z0-9_]*\s*\}$/;
+function pluralHit(s) {
+  const re = new RegExp(PLURAL_RE.source, 'gu');
+  for (const m of s.matchAll(re)) if (!CONST_SLOT.test(m[1])) return m[0];
+  return null;
+}
 // Дробное число с точкой и единица измерения в русской строке (1.5 МБ -> 1,5 МБ).
 const RU_DOT_RE = /(?<![\d.v])\d+\.\d+\s?(%|МБ|ГБ|КБ|мс|сек|мин|м\b|км|с\b|раз|px|пикс)/;
 const TO_FIXED_RE = /toFixed\(\d\)\}?\s*\$?\{?\s*['"`]?\s*(%|МБ|ГБ|КБ|мс|сек|мин)/; // projectscore: ignore
@@ -144,7 +152,8 @@ function analyze(ctx) {
       const t = TYPO_RE.exec(st.s);
       if (t) typos.push(`${where} «${t[0]}» -> ${TYPOS[t[1].toLowerCase()]}`);
       if (st.index !== undefined && CYR.test(st.s) && en.some(([a, b]) => st.index > a && st.index < b)) untranslated.push(`${where} «${st.s.slice(0, 40)}»`);
-      if (PLURAL_RE.test(st.s)) plural.push(`${where} «${st.s.match(PLURAL_RE)[0]}»`);
+      const ph = pluralHit(st.s);
+      if (ph) plural.push(`${where} «${ph}»`);
       if (CYR.test(st.s) && RU_DOT_RE.test(st.s)) ruDot.push(`${where} «${st.s.match(RU_DOT_RE)[0]}»`);
       if (st.s.includes(LONG_DASH)) dashes.push(where);
     }
@@ -167,4 +176,4 @@ function analyze(ctx) {
   return { checks, findings };
 }
 
-module.exports = { analyze, strings, englishBlocks, uiFiles, TYPOS, PLURAL_RE, RU_DOT_RE };
+module.exports = { analyze, strings, englishBlocks, uiFiles, TYPOS, PLURAL_RE, RU_DOT_RE, pluralHit };

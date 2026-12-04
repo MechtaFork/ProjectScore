@@ -34,7 +34,7 @@ async function deepScore(dir, opts = {}) {
       if (opts.signal && opts.signal.aborted) break;
       if (opts.onProgress) opts.onProgress(`tests.${lang}`);
       testRuns[lang] = await mod.analyze(root, Object.assign({}, opts, {
-        files: ctx.files, read, deep: { flaky: !!parts.flaky, probe: !!parts.probe, mutants: !!parts.mutants, full: !!parts.full },
+        files: ctx.files, read, deep: { flaky: !!parts.flaky, probe: !!parts.probe, mutants: !!parts.mutants, full: !!parts.full, deps: !!parts.deps },
       }));
     }
   }

@@ -186,6 +186,8 @@ test('clicking a project scores it: sections with findings, health and memory wi
   await expect(page.locator('.sec[data-section="tests"] .val')).toHaveText('70/100');
   await expect(page.locator('.sec[data-section="security"] .val')).toHaveText('100/100');
   await expect(page.locator('.sec[data-section="build"] .val')).toHaveText('100/100');
+  // Б19: у каждого проверенного раздела - сколько проверок сделано
+  for (const id of ['docs', 'tests', 'security', 'build']) await expect(page.locator(`.sec[data-section="${id}"] .sec-checked`)).toHaveText(/^проверено \d+ из \d+/);
   // (70 * 35 + 90 * 5 + 100 * 15 + 100 * 10) / 65 = 83.1
   await expect(page.locator('.big')).toHaveText('83');
   await expect(page.locator('[data-details="docs"] .finding')).toHaveCount(2);
@@ -483,6 +485,15 @@ test('rating of all: score all mine, progress, table sorted by a column, filter 
       expect(await chartLabelProblems(page)).toEqual([]);
     }
   }
+  // Б19: «Модели» с весом - своя колонка, пустая клетка у проектов без моделей; мало проверенный раздел - пусто
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.evaluate(() => {
+    const st = window.ProjectScoreApp.state;
+    st.rating = Object.assign({}, st.rating, { rows: st.rating.rows.map((r, i) => Object.assign({}, r, { models: i === 0 ? 40 : null })) });
+    window.ProjectScoreApp.renderResult();
+  });
+  await expect(page.locator('.grid-table thead th').last()).toContainText('Модели');
+  await expect(page.locator('.grid-table tbody tr')).toHaveCount(3);
   await page.locator('.grid-table .linkish', { hasText: 'DashApp' }).click();
   await expect(page.locator('.summary h2')).toHaveText('DashApp');
   await expect(page.locator('#tab-project')).toHaveAttribute('aria-selected', 'true');

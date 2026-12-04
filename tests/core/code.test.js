@@ -157,3 +157,12 @@ test('no code at all - not needed, not a zero', () => {
     assert.deepStrictEqual(r.tiles, []);
   } finally { rm(d); }
 });
+
+test('В1: an anonymous callback is not named after the call it is passed to (setTimeout(function () {...}))', () => {
+  const { functions } = require('../../src/core/code/parse');
+  const code = "function outer(a) {\n  setTimeout(function () {\n    if (a) return 1;\n    return 2;\n  }, 10);\n  list.forEach(function (x) { if (x) a++; });\n}\nclass K {\n  method(b) {\n    return b;\n  }\n}\n";
+  const names = functions(code, 'js').map((f) => f.name);
+  assert.ok(!names.includes('setTimeout') && !names.includes('forEach'), names.join());
+  assert.deepStrictEqual(names.filter((x) => x === '(anonymous)').length, 2, names.join());
+  assert.ok(names.includes('outer') && names.includes('method'), 'обычные функции и методы на месте: ' + names.join());
+});
