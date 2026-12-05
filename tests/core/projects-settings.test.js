@@ -23,7 +23,7 @@ test('project list: own repos in, foreign clones, programms, worktrees, empty re
   const root = path.join(base, 'Projects');
   try {
     repo(root, 'Apps/Mine', 'http://10.1.1.20:3000/me/Mine.git');
-    repo(root, 'Apps/OnGithub', 'https://github.com/ALEXalesha/OnGithub.git');
+    repo(root, 'Apps/OnGithub', 'https://github.com/MechtaFork/OnGithub.git');
     repo(root, 'Apps/Local', null);
     repo(root, 'Web/Foreign', 'https://github.com/someone-else/Foreign.git');
     repo(root, 'Python/programms/Old', null);
@@ -37,7 +37,7 @@ test('project list: own repos in, foreign clones, programms, worktrees, empty re
     writeFiles(base, { 'catalog.json': JSON.stringify([{ name: 'MineApp', title_ru: 'Моё', group: 'Приложения', stack: 'JS', local: 'Projects\\Apps\\Mine' }]) });
 
     const before = treeHash(root);
-    const list = listProjects({ projectsRoot: root, owners: ['ALEXalesha'], skip: ['Python/programms'], catalogFile: path.join(base, 'catalog.json') });
+    const list = listProjects({ projectsRoot: root, owners: ['MechtaFork'], skip: ['Python/programms'], catalogFile: path.join(base, 'catalog.json') });
     assert.strictEqual(treeHash(root), before, 'listing must not change anything');
     assert.deepStrictEqual(list.map((p) => p.rel), ['Apps/Local', 'Apps/Mine', 'Apps/OnGithub']);
     const mine = list.find((p) => p.rel === 'Apps/Mine');
@@ -50,10 +50,10 @@ test('project list: own repos in, foreign clones, programms, worktrees, empty re
 });
 
 test('ownership: owner on GitHub, home network, local path; others are foreign', () => {
-  const own = ['ALEXalesha'];
+  const own = ['MechtaFork'];
   assert.strictEqual(ownership([], own), 'none');
-  assert.strictEqual(ownership([{ url: 'https://github.com/alexalesha/X.git' }], own), 'own');
-  assert.strictEqual(ownership([{ url: 'git@github.com:ALEXalesha/X.git' }], own), 'own');
+  assert.strictEqual(ownership([{ url: 'https://github.com/mechtafork/X.git' }], own), 'own');
+  assert.strictEqual(ownership([{ url: 'git@github.com:MechtaFork/X.git' }], own), 'own');
   assert.strictEqual(ownership([{ url: 'https://github.com/other/X.git' }], own), 'foreign');
   assert.strictEqual(ownership([{ url: 'http://10.0.0.5:3000/u/X.git' }], own), 'own');
   assert.strictEqual(ownership([{ url: 'http://gitea.local/u/X.git' }], own), 'own');
@@ -67,7 +67,7 @@ test('ownership: owner on GitHub, home network, local path; others are foreign',
 
 test('law: any public host that is not GitHub of the owner is foreign', () => {
   fc.assert(fc.property(fc.domain().filter((d) => d.includes('.') && !/\.local$/i.test(d) && !/github\.com$/i.test(d)), (d) => {
-    assert.strictEqual(ownership([{ url: `https://${d}/u/x.git` }], ['ALEXalesha']), 'foreign');
+    assert.strictEqual(ownership([{ url: `https://${d}/u/x.git` }], ['MechtaFork']), 'foreign');
   }), { numRuns: 200 });
 });
 

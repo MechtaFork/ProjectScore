@@ -35,7 +35,7 @@ const root = tmpDir();
 
 test.before(async () => {
   writeFiles(root, { 'catalog.json': '[]', 'settings.json': JSON.stringify({ network: false, audit: false, memoryRoot: QUIET.memoryRoot }) });
-  server = await start({ port: 0, projectsRoot: root, owners: ['ALEXalesha'], skip: [], catalogFile: path.join(root, 'catalog.json'), installAllFile: null, problem: 'broken-json', ...QUIET });
+  server = await start({ port: 0, projectsRoot: root, owners: ['MechtaFork'], skip: [], catalogFile: path.join(root, 'catalog.json'), installAllFile: null, problem: 'broken-json', ...QUIET });
   port = server.address().port;
 });
 test.after(() => { server.close(); rm(root); });

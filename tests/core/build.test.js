@@ -119,7 +119,7 @@ test('installable: electron-builder targets count as an installer', () => {
 test('GitHub release: behind, missing, up to date; no gh or network - not checked', () => {
   const dir = fixtureRepo('installable', ['v1.0.0', 'v1.1.0']);
   try {
-    const rel = (out) => build.analyze(dir, { ...QUIET, network: true, run: fakeRun([[/^gh release list -R ALEXalesha\/FakeApp/, out]]) });
+    const rel = (out) => build.analyze(dir, { ...QUIET, network: true, run: fakeRun([[/^gh release list -R MechtaFork\/FakeApp/, out]]) });
     let r = rel({ code: 0, stdout: '[{"tagName":"v1.0.0"},{"tagName":"nightly"}]' });
     assert.deepStrictEqual(r.findings.filter((f) => f.rule.startsWith('build.release')).map((f) => [f.rule, f.params.github, f.params.tag]), [['build.release.behind', 'v1.0.0', 'v1.1.0']]);
     r = rel({ code: 0, stdout: '[]' });

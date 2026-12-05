@@ -42,7 +42,7 @@ test.beforeAll(async () => {
     'index.html': '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Demo</title><style>body{background:#fff;color:#111;font:16px sans-serif} .pale{color:#bbb}</style></head><body><h1>Demo page</h1><p class="pale">Pale text</p><button>Go</button></body></html>',
   });
   writeFiles(root, { 'catalog.json': JSON.stringify([{ name: 'GoodApp', title_ru: 'Хороший образец', local: 'Projects\\Apps\\GoodApp' }]) });
-  server = await start({ port: 0, projectsRoot: projects, owners: ['ALEXalesha'], skip: [], catalogFile: path.join(root, 'catalog.json'), installAllFile: null, ...QUIET });
+  server = await start({ port: 0, projectsRoot: projects, owners: ['MechtaFork'], skip: [], catalogFile: path.join(root, 'catalog.json'), installAllFile: null, ...QUIET });
   base = `http://127.0.0.1:${server.address().port}/`;
   fs.mkdirSync(SHOTS, { recursive: true });
 });

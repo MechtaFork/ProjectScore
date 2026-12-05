@@ -107,7 +107,7 @@ test('secret removed from the file stays in history - found with the commit', ()
     assert.strictEqual(h[0].file, 'bot.py');
     assert.strictEqual(h[0].params.commit, sha);
     assert.strictEqual(h[0].level, 'B', 'not published - B');
-    writeFiles(dir, { 'tools/publish.conf': 'REPO=ALEXalesha/Bot\n' });
+    writeFiles(dir, { 'tools/publish.conf': 'REPO=MechtaFork/Bot\n' });
     git(dir, 'add', '-A');
     git(dir, 'commit', '-qm', 'publish settings');
     assert.strictEqual(sec.analyze(dir, opts()).findings.find((x) => x.rule === 'security.secretHistory').level, 'A', 'published - A');
@@ -139,7 +139,7 @@ test('personal data from git config and Steam folders; V when not published, B w
       'notes.txt|home network address 192.168.*|V',
       'notes.txt|path to the personal folder on disk|V',
     ]);
-    git(dir, 'remote', 'add', 'github', 'https://github.com/ALEXalesha/App.git');
+    git(dir, 'remote', 'add', 'github', 'https://github.com/MechtaFork/App.git');
     r = sec.analyze(dir, opts({ steamDir: steam }));
     assert.ok(kinds(r).every((k) => k.endsWith('|B')));
     assert.strictEqual(r.checks.find((c) => c.id === 'github').status, 'skip', 'no github-main branch - not checked');
@@ -147,7 +147,7 @@ test('personal data from git config and Steam folders; V when not published, B w
 });
 
 test('github-main: personal data in files and in commit authors is A', () => {
-  const dir = repo({ 'a.txt': 'clean\n', 'tools/publish.conf': 'REPO=ALEXalesha/App\n' }, { name: NAME, email: EMAIL });
+  const dir = repo({ 'a.txt': 'clean\n', 'tools/publish.conf': 'REPO=MechtaFork/App\n' }, { name: NAME, email: EMAIL });
   try {
     git(dir, 'checkout', '-q', '-b', 'github-main');
     writeFiles(dir, { 'docs/how.md': `Open http://${LAN}:3000\n` });

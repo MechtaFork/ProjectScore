@@ -26,7 +26,7 @@ function defaults(appRoot = APP_ROOT) {
     projectsRoot,
     catalogFile: path.resolve(projectsRoot, '..', 'Notes', 'ClaudeMem', 'projects-catalog.json'),
     installAllFile: path.join(projectsRoot, 'Apps', 'InstallAll', 'install-all.ps1'),
-    owners: ['ALEXalesha'],
+    owners: ['MechtaFork'],
     skip: ['Python/programms'],
     giteaTokenFile: path.join(os.homedir(), '.config', 'gitea-token'),
     memoryRoot: path.join(os.homedir(), '.claude', 'projects'),

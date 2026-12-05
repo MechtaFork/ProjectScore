@@ -252,7 +252,7 @@ f = base('1.0.0')
 del f['package.json']; del f['package-lock.json']
 f['installer/App.iss'] = '#define MyAppVersion "1.0.0"\n[Setup]\nAppVersion={#MyAppVersion}\n'
 f['src/App/App.csproj'] = '<Project Sdk="Microsoft.NET.Sdk">\n  <PropertyGroup>\n    <Version>1.0.0</Version>\n  </PropertyGroup>\n</Project>\n'
-f['tools/publish.conf'] = '# publish settings\nREPO=ALEXalesha/FakeApp\n'
+f['tools/publish.conf'] = '# publish settings\nREPO=MechtaFork/FakeApp\n'
 FIXTURES['installable'] = f
 EXPECT['installable'] = {'score': 100, 'findings': [], 'checks': {'version': 'ok', 'installall': 'na'}}
 
