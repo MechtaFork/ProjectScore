@@ -2,10 +2,10 @@
   "name": "projectscore",
   "version": "0.1.0",
   "description": "Local page and command line tool that scores a project: tests, code, security, look, build and release, docs, speed",
-  "author": "ALEXalesha",
+  "author": "MechtaFork",
   "license": "MIT",
   "private": true,
-  "homepage": "https://github.com/ALEXalesha/ProjectScore",
+  "homepage": "https://github.com/MechtaFork/ProjectScore",
   "bin": {
     "projectscore": "bin/projectscore.js"
   },

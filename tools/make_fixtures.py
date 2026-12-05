@@ -12,7 +12,7 @@ B_BUILT = '[![Built with Claude Code](https://img.shields.io/badge/Built_with-Cl
 BADGES_EN = ' '.join([B_STATUS, B_LICENSE, B_BUILT])
 AUTHOR_EN = 'Code, tests and docs are written by Claude (Anthropic) in Claude Code. Ideas, testing and decisions - Alexey.'
 AUTHOR_RU = 'Код, тесты и документация этого проекта написаны Claude (Anthropic) в Claude Code. Идеи, проверка и решения - Алексей.'
-MIT = 'MIT License\n\nCopyright (c) 2026 ALEXalesha\n'
+MIT = 'MIT License\n\nCopyright (c) 2026 MechtaFork\n'
 
 
 def readme_en(title='Sample', badges=BADGES_EN, author=AUTHOR_EN, blank=True, body=None):
