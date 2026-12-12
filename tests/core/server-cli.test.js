@@ -45,10 +45,14 @@ test('server: page, scripts and styles are served', async () => {
   assert.strictEqual(page.status, 200);
   assert.match(page.headers['content-type'], /text\/html/);
   assert.match(page.text, /ProjectScore/);
-  for (const f of ['app.js', 'i18n.js', 'app.css', 'themes.css', 'icon.svg']) {
+  for (const f of ['app.js', 'i18n.js', 'app.css', 'themes.css', 'theme.js', 'icon.svg']) {
     const r = await request(port, { url: `/${f}` });
     assert.strictEqual(r.status, 200, f);
   }
+  // шрифт фирменной темы - как шрифт, иначе браузер его не возьмёт (nosniff)
+  const font = await request(port, { url: '/fonts/onest-latin.woff2' });
+  assert.strictEqual(font.status, 200);
+  assert.strictEqual(font.headers['content-type'], 'font/woff2');
   assert.strictEqual((await request(port, { url: '/nope.js' })).status, 404);
   assert.strictEqual((await request(port, { url: '/..%2fpackage.json' })).status, 403);
   assert.strictEqual((await request(port, { url: '/api/nope' })).status, 404);

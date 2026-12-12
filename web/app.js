@@ -4,9 +4,10 @@
 
 (function () {
   const I18N = window.PS_I18N;
-  const THEMES = ['glass', 'formal', 'light', 'night', 'warm'];
-  const SWATCH = { glass: 'linear-gradient(135deg, #5b8def, #9d5bef)', formal: '#4a7ab8', light: '#e8ecf3', night: '#08090e', warm: 'linear-gradient(135deg, #d08a3c, #b4562f)' };
-  const THEME_KEY = 'projectscore-theme';
+  // Темы - общий модуль AppTheme (web/theme.js): 10 тем Paint, перенос старого выбора, эффекты (П-030)
+  const AT = window.AppTheme;
+  // над этими блоками снега, инея и развёртки нет никогда: текст и графики читаются
+  const FX_HOLES = ['.panel', '.top', '.theme-menu'];
   const LANG_KEY = 'projectscore-lang';
 
   const state = { lang: 'ru', projects: [], filter: '', report: null, current: null, busy: false, error: null, loading: null, reqId: 0, job: null, runOpts: { look: true, speed: false, flaky: false, probe: false, mutants: false, full: false }, covFile: null, pollMs: 1000,
@@ -44,47 +45,111 @@
   }
 
   // ---------- Тема ----------
-  function currentTheme() {
-    const id = document.documentElement.getAttribute('data-theme') || 'glass';
-    return THEMES.includes(id) ? id : 'glass';
-  }
+  function currentTheme() { return AT.current(document.documentElement); }
 
   function setTheme(id) {
-    const theme = THEMES.includes(id) ? id : 'glass';
-    if (theme === 'glass') document.documentElement.removeAttribute('data-theme');
-    else document.documentElement.setAttribute('data-theme', theme);
-    store(THEME_KEY, theme);
+    const theme = AT.apply(document.documentElement, id, AT.storage());
+    renderThemeBtn();
     renderThemeMenu();
+    refreshFx();
     return theme;
+  }
+
+  let fxFrame = 0;
+  function refreshFx() {
+    if (fxFrame) return;
+    fxFrame = window.requestAnimationFrame(() => { fxFrame = 0; AT.applyFx(document, AT.storage(), FX_HOLES); });
+  }
+
+  // Мини-страница ProjectScore в цветах темы: шапка, список проектов, кольцо оценки и полосы разделов
+  function themePreview(th) {
+    const [bg, text, accent] = th.sw;
+    const box = el('span', 'tprev');
+    box.dataset.style = th.style;
+    box.setAttribute('aria-hidden', 'true');
+    box.style.cssText = `--pb:${bg};--pt:${text};--pa:${accent}`;
+    const bar = el('span', 'tp-bar'); bar.append(el('i'), el('b'));
+    const side = el('span', 'tp-side'); side.append(el('u'), el('u'), el('u'));
+    const main = el('span', 'tp-main');
+    const ring = el('span', 'tp-ring');
+    const rows = el('span', 'tp-rows'); for (const w of [86, 64, 74]) { const r = el('s'); r.style.setProperty('--w', w + '%'); rows.append(r); }
+    main.append(ring, rows);
+    const body = el('span', 'tp-body'); body.append(side, main);
+    box.append(bar, body);
+    return box;
+  }
+
+  function swatch(th) {
+    const sw = el('span', 'tsw');
+    sw.setAttribute('aria-hidden', 'true');
+    sw.style.cssText = `--pb:${th.sw[0]};--pa:${th.sw[2]}`;
+    return sw;
+  }
+
+  function renderThemeBtn() {
+    const btn = $('theme-btn');
+    const th = AT.find(currentTheme());
+    btn.textContent = '';
+    btn.append(swatch(th), el('span', 'v', AT.label(th.id, state.lang).name), el('span', 'chev'));
+    btn.setAttribute('aria-label', `${t('theme.title')}: ${AT.label(th.id, state.lang).name}`);
   }
 
   function renderThemeMenu() {
     const box = $('theme-menu');
     box.textContent = '';
     const active = currentTheme();
-    for (const id of THEMES) {
-      const b = el('button');
+    const head = el('div', 'tm-head');
+    head.append(el('b', null, t('theme.title')), el('span', null, t('theme.hint')));
+    const grid = el('div', 'tgrid');
+    grid.setAttribute('role', 'listbox');
+    grid.setAttribute('aria-label', t('theme.title'));
+    for (const th of AT.THEMES) {
+      const lb = AT.label(th.id, state.lang);
+      const b = el('button', 'tcard');
       b.type = 'button';
-      b.setAttribute('role', 'menuitemradio');
-      b.setAttribute('aria-checked', String(id === active));
-      b.dataset.theme = id;
-      const sw = el('span', 'swatch');
-      sw.style.background = SWATCH[id];
-      b.append(sw, el('span', null, t(`theme.${id}`)));
-      b.addEventListener('click', () => { setTheme(id); closeThemeMenu(); $('theme-btn').focus(); });
-      box.append(b);
+      b.setAttribute('role', 'option');
+      b.setAttribute('aria-selected', String(th.id === active));
+      b.dataset.theme = th.id;
+      b.title = lb.note;
+      const txt = el('span', 'tc-text'); txt.append(el('b', null, lb.name), el('small', null, lb.note));
+      const check = el('span', 'tc-check', '✓'); check.setAttribute('aria-hidden', 'true');
+      b.append(themePreview(th), txt, check);
+      b.addEventListener('click', () => { setTheme(th.id); closeThemeMenu(); $('theme-btn').focus(); });
+      grid.append(b);
     }
+    // стрелки ходят по сетке карточек (в ряду столько, сколько их помещается)
+    grid.addEventListener('keydown', (e) => {
+      const cards = [...grid.querySelectorAll('.tcard')];
+      const i = cards.indexOf(document.activeElement);
+      if (i < 0) return;
+      const cols = Math.max(1, Math.round(grid.clientWidth / cards[0].offsetWidth));
+      const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: cols, ArrowUp: -cols, Home: -i, End: cards.length - 1 - i }[e.key];
+      if (step === undefined) return;
+      e.preventDefault();
+      cards[Math.max(0, Math.min(cards.length - 1, i + step))].focus();
+    });
+    const fx = el('label', 'tm-fx');
+    const cb = el('input');
+    cb.type = 'checkbox';
+    cb.id = 'theme-fx';
+    cb.checked = AT.fxEnabled(AT.storage());
+    cb.addEventListener('change', () => { AT.setFxEnabled(AT.storage(), cb.checked); refreshFx(); });
+    fx.append(cb, el('span', null, t('theme.fx')));
+    box.append(head, grid, fx);
   }
 
   function openThemeMenu() {
     $('theme-menu').hidden = false;
     $('theme-btn').setAttribute('aria-expanded', 'true');
-    const cur = $('theme-menu').querySelector('[aria-checked="true"]');
+    const cur = $('theme-menu').querySelector('.tcard[aria-selected="true"]') || $('theme-menu').querySelector('.tcard');
     if (cur) cur.focus();
+    refreshFx();
   }
   function closeThemeMenu() {
+    if ($('theme-menu').hidden) return;
     $('theme-menu').hidden = true;
     $('theme-btn').setAttribute('aria-expanded', 'false');
+    refreshFx();
   }
 
   // ---------- Язык ----------
@@ -99,6 +164,7 @@
     $('lang').textContent = t('lang.switch');
     $('lang').title = t('lang.title');
     $('lang').setAttribute('aria-label', t('lang.title'));
+    renderThemeBtn();
     renderThemeMenu();
     renderProjects();
     renderForm();
@@ -893,7 +959,7 @@
   async function init() {
     const savedLang = stored(LANG_KEY);
     state.lang = savedLang === 'en' ? 'en' : 'ru';
-    setTheme(stored(THEME_KEY) || currentTheme());
+    setTheme(currentTheme());   // theme.js уже поставил запомненную (и перенёс старую) - здесь кнопка, карточки, эффекты
     $('lang').addEventListener('click', () => setLang(state.lang === 'ru' ? 'en' : 'ru'));
     $('theme-btn').addEventListener('click', (e) => {
       e.stopPropagation();
@@ -909,6 +975,9 @@
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(() => { if (state.report || state.view === 'rating') renderResult(); }, 150);
     });
+    // окна снега и развёртки над панелями: панели двигаются и меняют размер - дыры следом
+    if (window.ResizeObserver) new ResizeObserver(refreshFx).observe(document.body);
+    window.addEventListener('scroll', refreshFx, { passive: true, capture: true });
     $('filter').addEventListener('input', (e) => { state.filter = e.target.value; renderProjects(); });
     $('score-form').addEventListener('submit', (e) => { e.preventDefault(); score($('path').value); });
     $('tab-project').addEventListener('click', () => showView('project'));

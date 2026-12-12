@@ -14,6 +14,16 @@ const ROOT = path.join(__dirname, '..');
 const T = (name) => `tests/core/${name}.test.js`;
 
 const MUTANTS = [
+  // П-030: 10 тем Paint вместо старых пяти
+  { name: 'П-030: old light theme goes to OLED', file: 'web/theme.js', from: "light: 'cotton', night:", to: "light: 'oled', night:", test: T('themes') },
+  { name: 'П-030: theme block lost from themes.css', file: 'web/themes.css', from: '/* themes-10:css:end */', to: '/* themes-10:css:end */\n:root[data-theme="glass"] { --text: #fff; }', test: T('themes') },
+  { name: 'П-030: woff2 served as a download', file: 'src/server/server.js', from: ", '.woff2': 'font/woff2' };", to: ' };', test: T('server-cli') },
+  { name: 'П-030: current card without the check', file: 'web/app.js', from: "      b.setAttribute('aria-selected', String(th.id === active));", to: "      b.setAttribute('aria-selected', 'false');", app: 'tests/app/page.spec.js', grep: '10 themes as cards' },
+  { name: 'П-030: card preview in the page colours', file: 'web/app.js', from: '    const [bg, text, accent] = th.sw;\n    const box', to: "    const [bg, text, accent] = ['var(--app-base)', 'var(--text)', 'var(--accent)'];\n    const box", app: 'tests/app/page.spec.js', grep: '10 themes as cards' },
+  { name: 'П-030: arrows do not move between cards', file: 'web/app.js', from: "      cards[Math.max(0, Math.min(cards.length - 1, i + step))].focus();", to: '', app: 'tests/app/page.spec.js', grep: '10 themes as cards' },
+  { name: 'П-030: snow over the panels', file: 'web/app.css', from: '#fx-layer.fx-snow, #fx-layer.fx-frost { z-index: 0; }', to: '#fx-layer.fx-snow, #fx-layer.fx-frost { z-index: 5; }', app: 'tests/app/page.spec.js', grep: 'theme effects' },
+  { name: 'П-030: no windows over the panels', file: 'web/app.js', from: "  const FX_HOLES = ['.panel', '.top', '.theme-menu'];", to: "  const FX_HOLES = ['.top'];", app: 'tests/app/page.spec.js', grep: 'theme effects' },
+  { name: 'П-030: pale secondary text', file: 'web/app.css', from: '  --muted: color-mix(in srgb, var(--text) 74%, var(--app-base));', to: '  --muted: color-mix(in srgb, var(--text) 40%, var(--app-base));', app: 'tests/app/page.spec.js', grep: 'look law cotton 1280' },
   { name: 'П-436: AKIA inside base64 is a key', file: 'src/core/analyzers/security.js', from: "re: /(?<![A-Za-z0-9+/])AKIA[0-9A-Z]{16}(?![A-Za-z0-9+/=])/ }", to: "re: /AKIA[0-9A-Z]{16}/ }", test: T('security') },
   { name: 'Б19: half checked counts as well checked', file: 'src/core/format.js', from: 'return c.total > 0 && c.done * 2 > c.total;', to: 'return c.total > 0 && c.done * 2 >= c.total;', test: T('final') },
   { name: 'Б19: skipped checks counted as done', file: 'src/core/format.js', from: 'return { done: need.filter((c) => c.status === \'ok\' || c.status === \'fail\').length, total: need.length };', to: 'return { done: need.filter((c) => c.status !== \'skip\' || true).length, total: need.length };', test: T('final') },
@@ -237,15 +247,14 @@ const MUTANTS = [
   { name: 'page: chart labels scale with the viewBox', file: 'web/charts.js', from: '        t.style.fontSize = `${(Number(t.dataset.px) / k).toFixed(2)}px`;\n', to: '', app: 'tests/app/page.spec.js', grep: 'summary: ring' },
   { name: 'common: copy is not a git repo', file: 'src/core/tests/common.js', from: '  if (opts.git !== false) gitShadow(root, dir);\n', to: '', test: T('runs-honest') },
   // Страница
-  { name: 'page: light theme muted text too pale', file: 'web/themes.css', from: '  --muted: rgba(27, 32, 48, 0.76);', to: '  --muted: rgba(27, 32, 48, 0.55);', app: 'tests/app/page.spec.js', grep: 'look law light' },
-  { name: 'page: light theme green too light', file: 'web/themes.css', from: '  --good: #087556;', to: '  --good: #0c8a68;', app: 'tests/app/page.spec.js', grep: 'look law light' },
+  { name: 'page: light theme green too light', file: 'web/app.css', from: '  --good: #087556; --mid: #9a6200; --bad: #c53030;', to: '  --good: #3fcf8e; --mid: #9a6200; --bad: #c53030;', app: 'tests/app/page.spec.js', grep: 'look law cotton' },
   { name: 'page: result panels stick together', file: 'web/app.css', from: '.content, #result { display: flex;', to: '.content { display: flex;', app: 'tests/app/page.spec.js', grep: 'look law glass 1280' },
   { name: 'page: no narrow layout', file: 'web/app.css', from: '@media (max-width: 900px) {', to: '@media (max-width: 10px) {', app: 'tests/app/page.spec.js', grep: 'look law glass 360' },
   { name: 'page: small hint text', file: 'web/app.css', from: '.hint { color: var(--muted); margin: 8px 0 0; font-size: 13px; }', to: '.hint { color: var(--muted); margin: 8px 0 0; font-size: 12px; }', app: 'tests/app/page.spec.js', grep: 'look law formal 1280' },
   { name: 'page: long names not wrapped', file: 'web/app.css', from: '.summary .who h2 { margin: 0 0 4px; font-size: 20px; overflow-wrap: anywhere; }', to: '.summary .who h2 { margin: 0 0 4px; font-size: 20px; }', app: 'tests/app/page.spec.js', grep: 'look law night 360' },
-  { name: 'page: theme not saved', file: 'web/app.js', from: '    store(THEME_KEY, theme);\n', to: '', app: 'tests/app/page.spec.js', grep: 'five themes' },
+  { name: 'page: theme not saved', file: 'web/theme.js', from: '    try { if (storage) storage.setItem(STORAGE_KEY, theme.id); } catch (_) { /* не беда */ }\n    return theme.id;', to: '    return theme.id;', app: 'tests/app/page.spec.js', grep: '10 themes as cards' },
   { name: 'page: language not applied to findings', file: 'web/app.js', from: 'const tx = f.text[L];', to: 'const tx = f.text.ru;', app: 'tests/app/page.spec.js', grep: 'English' },
-  { name: 'page: unknown theme kept', file: 'web/app.js', from: "const theme = THEMES.includes(id) ? id : 'glass';", to: 'const theme = id;', app: 'tests/app/page.spec.js', grep: 'five themes' },
+  { name: 'page: unknown theme kept', file: 'web/theme.js', from: 'return has(MIGRATE, low) ? MIGRATE[low] : DEFAULT;', to: 'return low;', test: T('themes') },
   // Загрузка (замечание Алексея 25.10)
   { name: 'page: old numbers stay while loading', file: 'web/app.js', from: '    state.report = null;\n    state.loading = p;\n', to: '', app: 'tests/app/page.spec.js', grep: 'old numbers vanish' },
   { name: 'page: late answer for the previous project shown', file: 'web/app.js', from: '    if (id !== state.reqId) return;\n', to: '', app: 'tests/app/page.spec.js', grep: 'old numbers vanish' },

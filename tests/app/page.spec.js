@@ -9,7 +9,8 @@ const path = require('path');
 const { start } = require('../../src/server/server');
 const { QUIET, fixtureRepo, tmpDir, rm, writeFiles } = require('../core/helpers');
 
-const THEMES = ['glass', 'formal', 'light', 'night', 'warm'];
+// 10 тем Paint в порядке выбора Алексея (П-030; источник - web/theme.js, цвета пишет экспорт Paint)
+const THEMES = ['emerald-glass', 'sunset', 'ocean-glass', 'cotton', 'brand-dark', 'winter-night', 'oled', 'term-amber', 'mac84', 'retro95'];
 const SIZES = [{ width: 360, height: 740 }, { width: 1280, height: 800 }];
 const SHOTS = path.join(__dirname, '..', '..', 'test-results', 'shots');
 
@@ -88,6 +89,9 @@ async function lookProblems(page) {
   return page.evaluate(() => {
     const out = [];
     const parse = (c) => {
+      // color-mix() Chrome отдаёт как color(srgb r g b / a) с долями 0-1 - тоже цвет (П-030: токены страницы из смесей)
+      const cm = String(c).match(/color\(srgb ([^)]+)\)/);
+      if (cm) { const q = cm[1].split(/[\s/]+/).filter(Boolean).map(Number); return { r: q[0] * 255, g: q[1] * 255, b: q[2] * 255, a: q.length > 3 ? q[3] : 1 }; }
       const m = String(c).match(/rgba?\(([^)]+)\)/);
       if (!m) return null;
       const p = m[1].split(/[\s,/]+/).filter(Boolean).map(Number);
@@ -221,26 +225,89 @@ test('filter narrows the list', async ({ page }) => {
   await expect(page.locator('#projects-empty')).toHaveText('Проектов не найдено');
 });
 
-test('five themes from the menu, keyboard works, the choice survives a reload', async ({ page }) => {
+test('10 themes as cards: a mini page in the colours of its OWN theme, check on the current one, keyboard, reload', async ({ page }) => {
   await open(page);
+  // первый запуск - MechtaFork тёмная
+  expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe('brand-dark');
+  await page.locator('#theme-btn').click();
+  await expect(page.locator('#theme-menu')).toBeVisible();
+  expect(await page.locator('#theme-menu .tcard').evaluateAll((els) => els.map((e) => e.dataset.theme))).toEqual(THEMES);
+  // мини-страница каждой карточки - фон и акцент её темы, а не страницы
+  const cards = await page.evaluate(() => [...document.querySelectorAll('#theme-menu .tcard')].map((c) => {
+    const th = window.AppTheme.find(c.dataset.theme);
+    const p = getComputedStyle(c.querySelector('.tprev'));
+    const norm = (v) => { const e = document.createElement('i'); e.style.color = v; document.body.append(e); const r = getComputedStyle(e).color; e.remove(); return r; };
+    return { id: th.id, bg: p.backgroundColor === norm(th.sw[0]) || p.backgroundImage.includes(norm(th.sw[0]).replace(/\)$/, '')), sel: c.getAttribute('aria-selected'), check: getComputedStyle(c.querySelector('.tc-check')).display };
+  }));
+  for (const c of cards) {
+    expect(c.bg, c.id).toBe(true);
+    expect(c.sel, c.id).toBe(String(c.id === 'brand-dark'));
+    expect(c.check !== 'none', c.id).toBe(c.id === 'brand-dark');
+  }
   for (const id of THEMES) {
-    await page.locator('#theme-btn').click();
-    await expect(page.locator('#theme-menu')).toBeVisible();
+    if (await page.locator('#theme-menu').isHidden()) await page.locator('#theme-btn').click();
     await page.locator(`#theme-menu [data-theme="${id}"]`).click();
     await expect(page.locator('#theme-menu')).toBeHidden();
-    const attr = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));
-    expect(attr).toBe(id === 'glass' ? null : id);
+    expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe(id);
+    await expect(page.locator('#theme-btn .v')).toHaveText(await page.evaluate((i) => window.AppTheme.find(i).name, id));
   }
+  // клавиатура: Enter открывает и ставит фокус на текущую, стрелка - соседняя, Enter - выбор, Esc - закрыть
   await page.locator('#theme-btn').focus();
   await page.keyboard.press('Enter');
   await expect(page.locator('#theme-menu')).toBeVisible();
+  await expect(page.locator('#theme-menu .tcard[data-theme="retro95"]')).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.locator('#theme-menu .tcard[data-theme="mac84"]')).toBeFocused();
+  await page.keyboard.press('Enter');
+  expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe('mac84');
+  await page.locator('#theme-btn').click();
   await page.keyboard.press('Escape');
   await expect(page.locator('#theme-menu')).toBeHidden();
-  await page.evaluate(() => window.ProjectScoreApp.setTheme('light'));
+  await expect(page.locator('#theme-btn')).toBeFocused();
   await page.reload();
-  expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe('light');
+  expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe('mac84');
   await page.evaluate(() => window.ProjectScoreApp.setTheme('no-such-theme'));
-  expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBeNull();
+  expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe('brand-dark');
+});
+
+for (const [old, now] of [['glass', 'emerald-glass'], ['formal', 'brand-dark'], ['light', 'cotton'], ['night', 'oled'], ['warm', 'sunset']]) {
+  test(`old theme "${old}" from 0.1.x moves to "${now}" and is saved again`, async ({ page }) => {
+    await page.addInitScript((o) => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('projectscore-theme', o); sessionStorage.setItem('seeded', '1'); } }, old);
+    await open(page);
+    expect(await page.evaluate(() => [document.documentElement.getAttribute('data-theme'), localStorage.getItem('projectscore-theme')])).toEqual([now, now]);
+  });
+}
+
+test('no old themes anywhere: not in the cards, not in the texts, no rules for the old names', async ({ page }) => {
+  await open(page);
+  await page.locator('#theme-btn').click();
+  const text = await page.locator('#theme-menu').innerText();
+  for (const w of ['Стеклянная', 'Строгая', 'Тёплая', 'Ночная']) expect(text).not.toContain(w);
+  const rules = await page.evaluate(() => [...document.styleSheets].flatMap((sh) => [...sh.cssRules].map((r) => r.cssText)).filter((t) => /data-theme="(glass|formal|light|night|warm)"/.test(t)).length);
+  expect(rules).toBe(0);
+});
+
+test('theme effects: winter snow behind the panels (never over text), the switch turns it off and is remembered', async ({ page }) => {
+  await open(page, { theme: 'winter-night' });
+  await page.waitForFunction(() => document.getElementById('fx-layer')?.className.includes('fx-snow'));
+  const r = await page.evaluate(() => {
+    const layer = document.getElementById('fx-layer');
+    const z = getComputedStyle(layer).zIndex;
+    const clip = layer.style.clipPath;
+    const side = document.querySelector('.side').getBoundingClientRect();
+    // окно над списком проектов: в многоугольнике есть его левый верхний угол (точки округлены до 0,1 px)
+    const r1 = (v) => Math.round(v * 10) / 10;
+    return { z, holes: clip.split(',').length - 6, side: clip.includes(`${r1(side.left)}px ${r1(side.top)}px`) };
+  });
+  expect(r.z).toBe('0');
+  expect(r.holes).toBeGreaterThanOrEqual(5);   // хотя бы одно окно (5 точек) сверх внешнего контура
+  expect(r.side).toBe(true);
+  await page.locator('#theme-btn').click();
+  await page.locator('#theme-fx').uncheck();
+  await expect(page.locator('html')).toHaveClass(/no-fx/);
+  await page.reload();
+  await expect(page.locator('html')).toHaveClass(/no-fx/);
+  expect(await page.evaluate(() => getComputedStyle(document.getElementById('fx-layer')).display)).toBe('none');
 });
 
 test('English: texts, findings and sections switch, the choice survives a reload', async ({ page }) => {
@@ -330,7 +397,7 @@ test('run tests: a real Python run fills the coverage map; the file shows hit, p
   await expect(page.locator('.code .ln[data-line="3"]')).toHaveClass(/hit/);
   await expect(page.locator('.code .ln[data-line="4"]')).toHaveClass(/part/);
   await expect(page.locator('.code .ln[data-line="5"]')).toHaveClass(/miss/);
-  for (const theme of ['light', 'night']) {
+  for (const theme of ['cotton', 'oled']) {
     for (const size of [{ width: 360, height: 740 }, { width: 1280, height: 800 }]) {
       await page.setViewportSize(size);
       await page.waitForTimeout(300);
@@ -371,7 +438,7 @@ test('code tiles: one tile per file, bigger file - bigger tile, colour by comple
   const small = areas.find((x) => x.t.includes('_0.js'));
   expect(big.a).toBeGreaterThan(small.a * 5);
   expect(big.t).toMatch(/сложность до 34/);
-  for (const theme of ['warm', 'light']) {
+  for (const theme of ['sunset', 'cotton']) {
     for (const size of [{ width: 360, height: 740 }, { width: 1280, height: 800 }]) {
       await page.setViewportSize(size);
       await page.waitForTimeout(300);
@@ -397,7 +464,7 @@ test('look: "check the look" makes six headless snapshots, finds the pale text, 
   await expect(page.locator('[data-details="look"] .finding', { hasText: 'контраст ниже WCAG AA' })).toHaveCount(1);
   const loaded = await page.$$eval('[data-details="look"] .shot img', (imgs) => Promise.all(imgs.map((i) => (i.complete ? i.naturalWidth : new Promise((ok) => { i.onload = () => ok(i.naturalWidth); i.onerror = () => ok(0); })))));
   expect(loaded.every((w) => w > 300)).toBe(true);
-  for (const theme of ['night', 'light']) {
+  for (const theme of ['oled', 'cotton']) {
     for (const size of [{ width: 360, height: 740 }, { width: 1280, height: 800 }]) {
       await page.setViewportSize(size);
       await page.waitForTimeout(300); // окно изменилось - страница перерисовывается через 150 мс (иначе элемент уже отцеплен)
@@ -448,7 +515,7 @@ test('summary: ring, radar, strengths and weaknesses, points lost; trend after t
   const href = await page.locator('.export-link').first().getAttribute('href');
   const res = await page.request.get(base + href.slice(1));
   expect(await res.text()).toMatch(/Отчёт ProjectScore/);
-  for (const theme of ['light', 'night']) {
+  for (const theme of ['cotton', 'oled']) {
     for (const size of [{ width: 360, height: 740 }, { width: 800, height: 800 }, { width: 900, height: 800 }, { width: 1280, height: 800 }]) {
       await page.setViewportSize(size);
       await page.waitForTimeout(300);
@@ -475,7 +542,7 @@ test('rating of all: score all mine, progress, table sorted by a column, filter 
   expect(await first()).not.toBe(before);
   await page.locator('#rating-lang').selectOption({ index: 0 });
   await expect(page.locator('.grid-table tbody tr')).toHaveCount(3);
-  for (const theme of ['night', 'light']) {
+  for (const theme of ['oled', 'cotton']) {
     for (const size of [{ width: 360, height: 740 }, { width: 800, height: 800 }, { width: 1280, height: 800 }]) {
       await page.setViewportSize(size);
       await page.waitForTimeout(300);
