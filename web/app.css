@@ -79,6 +79,8 @@ button, input { font: inherit; color: inherit; }
   box-shadow: var(--shadow); padding: 14px; display: flex; flex-direction: column; gap: 12px;
 }
 .theme-menu[hidden] { display: none; }
+/* узкое окно и телефон: кнопка темы не у правого края - окно во всю ширину под шапкой, не вылезает за экран */
+@media (max-width: 760px) { .theme-menu { position: fixed; left: 10px; right: 10px; top: 10px; width: auto; max-height: calc(100vh - 20px); overflow: auto; } .tgrid { max-height: none; } }
 .tm-head { display: flex; flex-direction: column; gap: 2px; }
 .tm-head b { font-size: 15px; }
 .tm-head span { color: var(--muted); font-size: 13px; }
