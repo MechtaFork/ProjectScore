@@ -6,7 +6,7 @@ const assert = require('node:assert');
 const http = require('http');
 const path = require('path');
 const fc = require('fast-check');
-const { start } = require('../../src/server/server');
+const { start, readFileRetry } = require('../../src/server/server');
 const { main, parseArgs } = require('../../src/cli');
 const { scoreProject } = require('../../src/core/report');
 const { QUIET, FIXTURES, tmpDir, rm, writeFiles, treeHash } = require('./helpers');
@@ -261,4 +261,21 @@ test('job queue: one at a time, cancel queued and running, failures kept', async
   assert.strictEqual(q.get(queued.id).status, 'cancelled');
   q.cancel(third.id);
   assert.strictEqual(q.cancel('nope'), false);
+});
+
+// П-030 r2: файл страницы на миг занят (антивирус) - не 404 и не пустая страница, а повтор
+test('static file: busy file is read again; missing file is not retried; busy for good - error, not "not found"', () => {
+  const err = (code) => Object.assign(new Error(code), { code });
+  for (const code of ['EBUSY', 'EPERM', 'EACCES']) {
+    let n = 0;
+    const read = () => { n += 1; if (n < 3) throw err(code); return Buffer.from('ok'); };
+    assert.strictEqual(readFileRetry('x', read).toString(), 'ok', code);
+    assert.strictEqual(n, 3, code);
+  }
+  let n = 0;
+  assert.throws(() => readFileRetry('x', () => { n += 1; throw err('ENOENT'); }), { code: 'ENOENT' });
+  assert.strictEqual(n, 1);
+  n = 0;
+  assert.throws(() => readFileRetry('x', () => { n += 1; throw err('EBUSY'); }), { code: 'EBUSY' });
+  assert.strictEqual(n, 5);
 });

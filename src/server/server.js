@@ -69,12 +69,27 @@ async function readBody(req) {
   return (await readRaw(req, MAX_BODY)).toString('utf8');
 }
 
+// Файл страницы на миг занят (антивирус Windows проверяет только что прочитанный файл - EBUSY/EPERM/EACCES):
+// раньше это был 404, страница грузилась без theme.js и падала (1 раз из 126 в прогоне r2 13.12). Повтор до 5 раз
+// через 20 мс; нет файла - сразу 404, так и не освободился - 503, а не «нет файла».
+const TRANSIENT = new Set(['EBUSY', 'EPERM', 'EACCES', 'EAGAIN', 'EMFILE']);
+function readFileRetry(file, read = fs.readFileSync, tries = 5) {
+  for (let i = 1; ; i++) {
+    try { return read(file); } catch (e) {
+      if (!TRANSIENT.has(e.code) || i >= tries) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+    }
+  }
+}
+
 function serveStatic(res, urlPath) {
   const rel = urlPath === '/' ? 'index.html' : decodeURIComponent(urlPath.slice(1));
   const file = path.resolve(WEB, rel);
   if (!file.startsWith(WEB + path.sep)) return send(res, 403, { error: 'forbidden' });
   let data;
-  try { data = fs.readFileSync(file); } catch { return send(res, 404, { error: 'not found' }); }
+  try { data = readFileRetry(file); } catch (e) {
+    return e.code === 'ENOENT' || e.code === 'EISDIR' ? send(res, 404, { error: 'not found' }) : send(res, 503, { error: 'busy, try again' });
+  }
   return send(res, 200, data, TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream');
 }
 
@@ -312,4 +327,4 @@ function start(settings) {
   });
 }
 
-module.exports = { start, handler, allowedHosts };
+module.exports = { start, handler, allowedHosts, readFileRetry };

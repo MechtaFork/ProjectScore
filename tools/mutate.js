@@ -23,6 +23,8 @@ const MUTANTS = [
   { name: 'П-030: arrows do not move between cards', file: 'web/app.js', from: "      cards[Math.max(0, Math.min(cards.length - 1, i + step))].focus();", to: '', app: 'tests/app/page.spec.js', grep: '10 themes as cards' },
   { name: 'П-030: snow over the panels', file: 'web/app.css', from: '#fx-layer.fx-snow, #fx-layer.fx-frost { z-index: 0; }', to: '#fx-layer.fx-snow, #fx-layer.fx-frost { z-index: 5; }', app: 'tests/app/page.spec.js', grep: 'theme effects' },
   { name: 'П-030: no windows over the panels', file: 'web/app.js', from: "  const FX_HOLES = ['.panel', '.top', '.theme-menu'];", to: "  const FX_HOLES = ['.top'];", app: 'tests/app/page.spec.js', grep: 'theme effects' },
+  { name: 'П-030: busy page file not retried', file: 'src/server/server.js', from: "      if (!TRANSIENT.has(e.code) || i >= tries) throw e;", to: '      throw e;', test: T('server-cli') },
+  { name: 'П-030: missing file retried', file: 'src/server/server.js', from: "      if (!TRANSIENT.has(e.code) || i >= tries) throw e;", to: '      if (i >= tries) throw e;', test: T('server-cli') },
   { name: 'П-030: retro95 green and red too light', file: 'web/app.css', from: ':root[data-theme="retro95"] { --good: #004a00; --bad: #8b0000; }', to: '', app: 'tests/app/page.spec.js', grep: 'look law retro95 1280' },
   { name: 'П-030: muted text on the active row', file: 'web/app.css', from: '.projects button[aria-current="true"] .p-rel, .tcard', to: '.projects button[aria-current="false"] .p-rel, .tcard', app: 'tests/app/page.spec.js', grep: 'look law term-amber 1280' },
   { name: 'П-030: muted text on the selected card', file: 'web/app.css', from: ', .tcard[aria-selected="true"] .tc-text small { color: var(--text); }', to: ' { color: var(--text); }', app: 'tests/app/page.spec.js', grep: 'look law winter-night 1280' },
@@ -127,7 +129,7 @@ const MUTANTS = [
   // Тесты JS и C# (этап 4)
   { name: 'js: parent test context leaks into the project run', file: 'src/core/tests/js-run.js', from: '  delete env.NODE_TEST_CONTEXT;\n', to: '', test: T('js-cs-run') },
   // образец встречался 2 раза с 8a62a5a (ветка «зависимости в копии») - мутант не запускался; теперь по мутанту на ветку
-  { name: 'js: run without node_modules (copy)', file: 'src/core/tests/js-run.js', from: "      if ((p.plan.unit || p.plan.web) && p.deps.length && !fs.existsSync(path.join(root, p.dir, 'node_modules')) && deep.deps) {", to: '      if (false) {', test: T('js-cs-run') },
+  { name: 'js: run without node_modules (copy)', file: 'src/core/tests/js-run.js', from: "      if ((p.plan.unit || p.plan.web) && p.deps.length && !fs.existsSync(path.join(root, p.dir, 'node_modules')) && deep.deps) {", to: '      if (false) {', test: T('misc-branches') },
   { name: 'js: run without node_modules', file: 'src/core/tests/js-run.js', from: "      } else if ((p.plan.unit || p.plan.web) && p.deps.length && !fs.existsSync(path.join(root, p.dir, 'node_modules'))) {", to: '      } else if (false) {', test: T('js-cs-run') },
   { name: 'js: Electron tests not marked as never run', file: 'src/core/tests/js-run.js', from: "        result.electron = 'never';\n", to: '', test: T('js-cs-run') },
   { name: 'js: Playwright run without a pointer lock stub', file: 'src/core/tests/js-run.js', from: 'const safe = stubsPointerLock(files, read, p.dir) && headlessConfig(files, read, p.dir);', to: 'const safe = true;', test: T('js-cs-run') },
