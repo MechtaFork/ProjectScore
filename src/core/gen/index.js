@@ -77,7 +77,7 @@ async function generateLang(root, mod, opts, base) {
     progress(`gen.${mod.lang}.check`);
     const r1 = await mod.runTests(ctx, paths);
     const r2 = await mod.runTests(ctx, paths);
-    if (r1.error) { result.notes.push(r1.error); return result; }
+    if (r1.error || r1.buildFailed) { result.notes.push(r1.error || 'build-failed'); return result; }
     const st = sel.stable(all.map((t) => t.id), r1.results, r2.results);
     for (const d of st.dropped) result.dropped.push({ test: d.id, why: d.why });
     const okSet = new Set(st.ok);

@@ -274,11 +274,12 @@ def choose_kinds(fn, kinds, extra):
                     return None
                 if st == "raises" and val in ("TypeError", "AttributeError"):
                     type_errors += 1
-                try:
-                    seen.add(st + (py_repr(val) if st == "ok" else str(val)))
-                except Exception:  # noqa: BLE001
-                    seen.add(st + "?")
-            if type_errors == len(vals):
+                if st == "ok":   # only answers count: a kind that makes the function fail is not "more varied"
+                    try:
+                        seen.add(py_repr(val))
+                    except Exception:  # noqa: BLE001
+                        seen.add("?")
+            if type_errors == len(vals) or not seen:
                 continue
             if len(seen) > best_score:
                 best, best_score = cand, len(seen)

@@ -166,11 +166,10 @@ function chooseKinds(owner, name, kinds, extra) {
         const [[st, val]] = call(owner, name, args);
         if (st === 'blocked' || st === 'async') return null;
         if (st === 'raises' && val === 'TypeError') typeErrors++;
-        let key = st;
-        try { key += st === 'ok' ? lit.src(val) : val; } catch { key += '?'; }
-        seen.add(key);
+        // считаются только ответы: вид, на котором функция падает, не «разнообразнее»
+        if (st === 'ok') { let key = '?'; try { key = lit.src(val); } catch { /* не записать */ } seen.add(key); }
       }
-      if (typeErrors === vals.length) continue;
+      if (typeErrors === vals.length || !seen.size) continue;
       if (seen.size > bestScore) { best = cand; bestScore = seen.size; }
     }
     if (!best) return null;
