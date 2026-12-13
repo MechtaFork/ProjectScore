@@ -196,7 +196,7 @@ const MUTANTS = [
   { name: 'export: HTML not escaped', file: 'src/core/export.js', from: "function esc(s) { return String(s).replace(/[&<>\"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;' }[c])); }", to: 'function esc(s) { return String(s); }', test: T('final') },
   { name: 'import: file:// links allowed', file: 'src/core/importer.js', from: "if (!URL_RE.test(u) || /^-/.test(u)) {", to: 'if (/^-/.test(u)) {', test: T('final') },
   { name: 'import: links inside an archive allowed', file: 'src/core/importer.js', from: '      if (e.isSymbolicLink()) return false;\n', to: '', test: T('final') },
-  { name: 'server: imported code runs without a confirm', file: 'src/server/server.js', from: "if (untrusted.has(dir.toLowerCase()) && body.confirm !== true)", to: 'if (false)', test: T('final') },
+  { name: 'server: imported code runs without a confirm', file: 'src/server/server.js', from: "if (untrusted.has(dir.toLowerCase()) && body.confirm !== true) return send(res, 409, { error: 'confirm required', untrusted: true });\n        const p =", to: 'const p =', test: T('final') },
   { name: 'server: phone access without a key', file: 'src/server/server.js', from: "if (fromLan && url.pathname.startsWith('/api/') && keyOf(req, url) !== state.lan.key)", to: 'if (false)', test: T('final') },
   { name: 'rating: coverage not in the row', file: 'src/core/rating.js', from: '    cover: tf.cover,\n', to: '', test: T('final') },
   { name: 'rating: best language instead of worst', file: 'src/core/rating.js', from: 'return v.length ? Math.min(...v) : null;', to: 'return v.length ? Math.max(...v) : null;', test: T('final') },
@@ -266,6 +266,18 @@ const MUTANTS = [
   { name: 'page: old numbers stay while loading', file: 'web/app.js', from: '    state.report = null;\n    state.loading = p;\n', to: '', app: 'tests/app/page.spec.js', grep: 'old numbers vanish' },
   { name: 'page: late answer for the previous project shown', file: 'web/app.js', from: '    if (id !== state.reqId) return;\n', to: '', app: 'tests/app/page.spec.js', grep: 'old numbers vanish' },
   { name: 'page: error keeps the spinner', file: 'web/app.js', from: '    state.loading = null;\n    state.busy = false;', to: '    state.loading = report ? null : state.loading;\n    state.busy = false;', app: 'tests/app/page.spec.js', grep: 'failed request' },
+  // П-725: ProjectScore сам пишет тесты
+  { name: 'П-725: imported code gets tests without a confirm', file: 'src/server/server.js', from: "if (untrusted.has(dir.toLowerCase()) && body.confirm !== true) return send(res, 409, { error: 'confirm required', untrusted: true });\n        const langs", to: 'const langs', test: T('gen') },
+  { name: "П-725: test failing on real code kept", file: "src/core/gen/select.js", from: "    if (a === 'pass' && b === 'pass') ok.push(id);", to: "    if (a === 'pass' || b === 'pass') ok.push(id);", test: T('gen') },
+  { name: "П-725: duplicate test kept", file: "src/core/gen/select.js", from: "    if (fresh.length === 0) { dropped.push({ id, why: 'duplicate' }); continue; }", to: "", test: T('gen') },
+  { name: "П-725: test catching nothing kept", file: "src/core/gen/select.js", from: "    if (k.size === 0) { dropped.push({ id, why: 'catches-nothing' }); continue; }", to: "", test: T('gen') },
+  { name: "П-725: hang does not count as a kill", file: "src/core/gen/select.js", from: "    if (s === 'fail' || s === 'error' || run.hung === id) out.push(id);", to: "    if (s === 'fail' || s === 'error') out.push(id);", test: T('gen') },
+  { name: "П-725: mutants not spread across rules", file: "src/core/gen/mutants.js", from: "  if (list.length <= limit) return list;", to: "  return list.slice(0, limit);", test: T('gen') },
+  { name: "П-725: patch misses the no-newline mark", file: "src/core/gen/patch.js", from: "    if (noEol) out.push('\\\\ No newline at end of file');", to: "", test: T('gen') },
+  { name: "П-725: taken branch name reused", file: "src/core/gen/patch.js", from: "  for (let i = 2; taken(name) && i < 100; i++) name = `tests/score-${d}-${i}`;", to: "", test: T('gen') },
+  { name: "П-725: build failure goes on", file: "src/core/gen/index.js", from: "    if (r1.error || r1.buildFailed) { result.notes.push(r1.error || 'build-failed'); return result; }", to: "    if (r1.error) { result.notes.push(r1.error); return result; }", test: T('gen') },
+  { name: "П-725: patch for an unfinished job", file: "src/server/server.js", from: "        if (!job || job.kind !== 'gen' || job.status !== 'done' || !job.result) return send(res, 404, { error: 'no such result' });", to: "        if (!job) return send(res, 404, { error: 'no such result' });", test: T('gen') },
+  { name: "П-725: patch shown in the page, not downloaded", file: "src/server/server.js", from: "          const name = `${String(r.project).replace(/[^\\w.-]+/g, '_')}-score-tests.patch`;", to: "          const name = 'x';", test: T('gen') },
 ];
 
 // Тяжёлое - с пониженным приоритетом, дети наследуют.

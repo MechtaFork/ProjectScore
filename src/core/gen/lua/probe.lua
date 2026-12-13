@@ -77,6 +77,15 @@ local function valuesOf(kind, extra)
 	local out = {}
 	for _, v in ipairs(VALUES[kind]) do out[#out + 1] = v end
 	for _, v in ipairs(extra[kind] or {}) do if #out < 24 then out[#out + 1] = v end end
+	-- lengths at the boundary: a number in the body is often compared with #s or #list
+	local sizes = 0
+	for _, n in ipairs(extra.int or {}) do
+		if type(n) == "number" and n > 0 and n <= 40 and n == math.floor(n) and sizes < 6 and #out < 30 then
+			sizes = sizes + 1
+			if kind == "str" then out[#out + 1] = string.rep("a", n) end
+			if kind == "list" then local l = {} for i = 1, n do l[i] = i end out[#out + 1] = l end
+		end
+	end
 	return out
 end
 
@@ -94,10 +103,13 @@ local function chooseKinds(f, n, extra)
 				local r = PS.call(f, args, n)
 				total = total + 1
 				if r == "raises" then errors = errors + 1 end
-				-- only answers count: a kind that makes the function fail is not "more varied"
+				-- only answers count: a kind that makes the function fail is not "more varied";
+				-- an answer that is the input as is weighs half (a wrong kind passing the branches)
 				if r ~= "raises" then
 					local key = r or "?"
-					if not seen[key] then seen[key] = true count = count + 1 end
+					local w = (key == "ok {" .. (PS.ser(v) or "") .. "}") and 0.5 or 1
+					if not seen[key] then seen[key] = w count = count + w
+					elseif seen[key] < w then count = count + w - seen[key] seen[key] = w end
 				end
 			end
 			if errors < total and count > bestScore then best, bestScore = cand, count end

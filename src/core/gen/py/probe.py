@@ -264,7 +264,7 @@ def choose_kinds(fn, kinds, extra):
             cands = [k]
         best, best_score = None, 0
         for cand in cands:
-            seen = set()
+            seen = {}
             type_errors = 0
             vals = values_of(cand, extra)
             for v in vals:
@@ -276,13 +276,20 @@ def choose_kinds(fn, kinds, extra):
                     type_errors += 1
                 if st == "ok":   # only answers count: a kind that makes the function fail is not "more varied"
                     try:
-                        seen.add(py_repr(val))
+                        key = py_repr(val)
                     except Exception:  # noqa: BLE001
-                        seen.add("?")
+                        key = "?"
+                    # an answer that is the input as is weighs half: the function lets a wrong kind pass its branches
+                    try:
+                        same = key == py_repr(v)
+                    except Exception:  # noqa: BLE001
+                        same = False
+                    seen[key] = max(seen.get(key, 0), 0.5 if same else 1)
             if type_errors == len(vals) or not seen:
                 continue
-            if len(seen) > best_score:
-                best, best_score = cand, len(seen)
+            score = sum(seen.values()) + (1 if cand == k else 0)
+            if score > best_score:
+                best, best_score = cand, score
         if best is None:
             return None
         out[i] = best
@@ -335,6 +342,12 @@ def values_of(kind, extra):
             vals.append(v)
     if kind == "list" and extra.get("int"):
         vals.append(sorted(set(extra["int"]))[:6])
+    # lengths at the boundary: a number in the body is often compared with len()
+    sizes = [n for n in extra.get("int", []) if 0 < n <= 40][:6]
+    if kind == "str":
+        vals.extend(x for x in ("a" * n for n in sizes) if x not in vals)
+    if kind == "list":
+        vals.extend(x for x in (list(range(1, n + 1)) for n in sizes[:4]) if x not in vals)
     if kind == "list_str" and extra.get("str"):
         vals.append(extra["str"][:4])
     return vals

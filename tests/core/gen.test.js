@@ -210,6 +210,37 @@ test('C#: public static methods with simple parameters, their lines, purity and 
   const out = cs.files([t], new Map(), '9.9');
   assert.strictEqual(out[0].path, 'tests/T/ScoreGen/ScoreGen_Calc.cs');
   assert.ok(out[0].content.includes('Assert.Equal((object)(3), Call(() => N.Calc.Add(1, 2)));') && out[0].content.includes('"raises X"'));
+  // Ещё виды объявлений: стрелка на следующей строке, значение по умолчанию, int?, params, перегрузки;
+  // без теста - чужие виды параметров, ref/out, без класса, незакрытое тело, нечистые.
+  const more = [
+    'public static int Free(int a) { return a; }',
+    'public struct V {',
+    '  public static int Neg(int a)',
+    '      => -a;',
+    '  public static int Pow(int a, int b = 2) { return a * b; }',
+    '  public static int Pow(int a, double b) { return a; }',
+    '  public static int Pow(int a, string b) { return a; }',
+    '  public static int Opt(int? a) { return a ?? 0; }',
+    '  public static int Sum(params int[] xs) { return xs.Length; }',
+    '  public static int Lst(List<int> xs) { return 0; }',
+    '  public static int Many(int a, int b, int c, int d, int e, int f) { return a; }',
+    '  public static int Out(out int a) { a = 1; return 1; }',
+    '  public static int Rnd(int a) { return new Random(a).Next(); }',
+    '  public static int Words(string s) { return s == "x // y" ? 7 : 1000000000; }',
+    '  public static int Open(int a) {',
+  ].join('\n');
+  const mm = cs.methods(more);
+  assert.deepStrictEqual(mm.map((m) => [m.name, m.kinds.join(','), m.start, m.end]), [['Neg', 'int', 3, 4], ['Pow', 'int,int', 5, 5], ['Pow', 'int,double', 6, 6], ['Pow', 'int,string', 7, 7], ['Opt', 'int', 8, 8], ['Sum', 'int[]', 9, 9], ['Words', 'string', 14, 14]]);
+  assert.deepStrictEqual([mm[6].strs, mm[6].ints], [['x // y'], [7]]);
+  const pw = mm.filter((m) => m.name === 'Pow').map((m) => Object.assign({ full: 'V', pair: { testDir: 'T' }, cases: [{ args: '1, 2', expect: 'ok', value: '2' }] }, m));
+  pw.push(Object.assign({}, pw[0], { start: 40 }));
+  assert.deepStrictEqual(cs.files(pw, new Map(), '')[0].tests.map((x) => x.id.split('.').pop()), ['Pow_2_5', 'Pow_2_6', 'Pow_2_7', 'Pow_2_40']);
+  const read2 = (f) => ({
+    'L/L.csproj': '<Project><PropertyGroup><AssemblyName>Core.Lib</AssemblyName></PropertyGroup></Project>',
+    'T/T.csproj': '<Project><PropertyGroup><TargetFrameworks>net6.0;net8.0</TargetFrameworks></PropertyGroup><ItemGroup><PackageReference Include="xunit" /><ProjectReference Include="../L/L.csproj" /><ProjectReference Include="../Gone/Gone.csproj" /></ItemGroup></Project>',
+    'U/U.csproj': '<Project><ItemGroup><PackageReference Include="NUnit" /><ProjectReference Include="../L/L.csproj" /></ItemGroup></Project>',
+  })[f];
+  assert.deepStrictEqual(cs.pairs(['L/L.csproj', 'T/T.csproj', 'U/U.csproj'], read2).map((p) => [p.test, p.asm, p.tfm]), [['T/T.csproj', 'Core.Lib', 'net6.0']]);
 });
 
 test('JS: how a file is loaded and which files are tried', () => {
@@ -241,7 +272,8 @@ const PY_FIX = {
     'def grade(score):', '    if score >= 90:', '        return "A"', '    elif score >= 75:', '        return "B"', '    return "C"', '', '',
     'def half(n: int) -> int:', '    if n == 0:', '        raise ValueError("zero")', '    return n // 2', '', '',
     'def save(path: str):', '    with open(path, "w") as f:', '        f.write("x")', '', '',
-    'def same(s: str) -> str:', '    return s', '',
+    'def same(s: str) -> str:', '    return s', '', '',
+    '# no hint: a number passes by untouched, so the kind is text', 'def shout(v):', '    if isinstance(v, str) and len(v) < 4:', '        return v + "!"', '    return v', '',
   ].join('\n'),
   'core/script.py': 'print("work on import")\n\ndef f(x):\n    return x + 1\n',
   'tests/test_a.py': 'def test_x():\n    assert True\n',
@@ -262,7 +294,7 @@ test('end to end, Python: kept tests pass, each catches a mutant, file is the sa
     assert.strictEqual(treeHash(dir), before, 'the project is only read');
     const l = r1.langs[0];
     assert.strictEqual(l.lang, 'python');
-    assert.deepStrictEqual(l.kept.map((k) => k.target).sort(), ['core/calc.py: clamp', 'core/calc.py: grade', 'core/calc.py: half']);
+    assert.deepStrictEqual(l.kept.map((k) => k.target).sort(), ['core/calc.py: clamp', 'core/calc.py: grade', 'core/calc.py: half', 'core/calc.py: shout']);
     assert.ok(l.kept.every((k) => k.kills.length >= 1));
     const why = Object.fromEntries(l.dropped.map((d) => [(d.test || d.target).split(/::|: /).pop(), d.why]));
     assert.strictEqual(why.test_same, 'catches-nothing');
@@ -286,10 +318,16 @@ test('end to end, JS: module and page script; a broken file and an impure functi
       'src/core/calc.js': "'use strict';\nfunction grade(score) {\n  return score >= 90 ? 'A' : score >= 75 ? 'B' : 'C';\n}\nfunction now() { return Date.now(); }\nmodule.exports = { grade, now };\n",
       'web/game.js': "function levelFor(points) {\n  if (points >= 300) return 2;\n  return 1;\n}\ndocument.getElementById('x').addEventListener('click', () => {});\n",
       'src/core/broken.js': 'module.exports = {; function',
+      'src/core/sq.js': 'module.exports = function sq(n) {\n  return n * n + 1;\n};\n',
+      'src/core/util.js': 'module.exports = {\n  util: {\n    half(n) {\n      return n / 2 + 3;\n    },\n  },\n};\n',
+      'src/core/fmt.mjs': "export function pad(s) {\n  return s.length < 4 ? s + '!' : s;\n}\n",
+      'src/core/spin.js': 'function spin(n) {\n  while (n > -1e9) { n += 0; }\n  return n;\n}\nfunction inc(n) {\n  return n + 10;\n}\nmodule.exports = { inc, spin };\n',
     });
-    const r = await gen.generate(dir, { langs: ['js'] });
+    const r = await gen.generate(dir, { langs: ['js'], probeTimeout: 4000 });
     const l = r.langs[0];
-    assert.deepStrictEqual(l.kept.map((k) => k.target).sort(), ['src/core/calc.js: grade', 'web/game.js: levelFor']);
+    assert.deepStrictEqual(l.kept.map((k) => k.target).sort(), ['src/core/calc.js: grade', 'src/core/fmt.mjs: pad', 'src/core/spin.js: inc', 'src/core/sq.js: (module)', 'src/core/util.js: util.half', 'web/game.js: levelFor']);
+    assert.ok(l.dropped.some((d) => d.target === 'src/core/spin.js: spin' && d.why === 'hangs or too slow'), JSON.stringify(l.dropped));
+    assert.ok(r.files.some((f) => f.path === 'tests/score-gen/src_core_fmt.test.mjs'));
     assert.ok(l.dropped.some((d) => /now$/.test(d.target) && /time or randomness/.test(d.why)));
     assert.ok(l.skipped.some((s) => s.file === 'src/core/broken.js'));
     writeFiles(dir, Object.fromEntries(r.files.map((f) => [f.path, f.content])));
@@ -319,6 +357,232 @@ test('end to end: no languages, cancelled run, probe errors and a failed build a
     const empty = await gen.generateLang(dir, { lang: 'fake', probe: async () => ({ targets: [], dropped: [{ file: 'a', name: 'f', why: 'x' }] }) }, {}, { files: [], read: () => '' });
     assert.deepStrictEqual([empty.notes, empty.dropped], [['no-targets'], [{ target: 'a: f', why: 'x' }]]);
     assert.match(gen.killNote(['k1', 'k2', 'k3', 'k4'], new Map([1, 2, 3, 4].map((i) => [`k${i}`, { line: i, desc: '< -> <=' }]))), /^catches 4 mutants: line 1 `< -> <=`.*, \.\.\.$/);
+  } finally { rm(dir); }
+});
+
+test('JS probe: parameters, kinds, reasons to give no test, cases deterministic and unique', () => {
+  const P = require('../../src/core/gen/js/probe');
+  assert.deepStrictEqual(P.params('function f(a, b = 2) { return a; }'), [{ name: 'a', def: undefined }, { name: 'b', def: '2' }]);
+  assert.deepStrictEqual(P.params('x => x * 2'), [{ name: 'x', def: undefined }]);
+  assert.deepStrictEqual(P.params('async (a) => a'), [{ name: 'a', def: undefined }]);
+  assert.deepStrictEqual(P.params('grade(score) { return 1; }'), [{ name: 'score', def: undefined }]);
+  assert.deepStrictEqual(P.params('function () { return 1; }'), []);
+  assert.strictEqual(P.params('function ({ a }) {}'), null);
+  assert.strictEqual(P.params('(a, ...rest) => a'), null);
+  assert.strictEqual(P.params('1 + 2'), null);
+  const kinds = [['true', 'bool'], ['-3', 'int'], ['.5', 'float'], ["'x'", 'str'], ['[1]', 'list'], ['{}', 'obj'], ['foo()', 'guess']].map(([def]) => P.kindOf({ name: 'q', def }));
+  assert.deepStrictEqual(kinds, ['bool', 'int', 'float', 'str', 'list', 'obj', 'guess']);
+  assert.deepStrictEqual(['count', 'ratio', 'userName', 'isOpen', 'items', 'words', 'opts', 'zzz', 'rowCount', 'valid', 'nameList', 'gameState'].map((name) => P.kindOf({ name })),
+    ['int', 'float', 'str', 'bool', 'list', 'list_str', 'obj', 'guess', 'int', 'guess', 'list', 'obj']);
+  const c = P.constants("if (n > 10 && r < 0.5 && s === 'go' && t !== 'a\\\\b') return 2e12; // 99");
+  assert.deepStrictEqual([c.int.slice(0, 3), c.float.includes(0.5), c.str, c.int.includes(99)], [[9, 10, 11], true, ['go'], false]);
+  assert.ok(P.valuesOf('list', c).some((v) => Array.isArray(v) && v.includes(10)));
+  assert.ok(P.valuesOf('list_str', c).some((v) => Array.isArray(v) && v[0] === 'go'));
+  fc.assert(fc.property(fc.array(fc.constantFrom('int', 'float', 'str', 'bool', 'list', 'obj'), { minLength: 1, maxLength: 4 }), fc.integer({ min: 0, max: 1e6 }), (ks, seed) => {
+    const a = P.casesFor(ks, seed, 60, c);
+    assert.deepStrictEqual(a, P.casesFor(ks, seed, 60, c));
+    assert.ok(a.length <= 60 && new Set(a.map((x) => lit.src(x))).size === a.length && a.every((x) => x.length === ks.length));
+  }), { numRuns: 100, seed: 20261213 });
+  // Почему функция осталась без теста.
+  const why = (fn, owner = { f: fn }) => P.probeFunction(owner, 'f', fn, 1)[1];
+  let counter = 0;
+  const reasons = [
+    [class A {}, 'class or native'],
+    [Math.max, 'class or native'],
+    [function f(n) { return n + Math.random(); }, 'input/output, time or randomness in the body'],
+    [function f({ a }) { return a; }, 'destructured or rest parameters'],
+    [function f() { return 1; }, 'no parameters'],
+    [function f(a, b, c, d, e, g) { return a + b + c + d + e + g; }, 'more than 5 parameters'],
+    [function f(n) { throw new TypeError(String(n)); }, 'parameter type not found'],
+    [function f(n) { throw new P.Blocked(String(n)); }, 'parameter type not found'],
+    [function f(n) { return Promise.resolve(n); }, 'parameter type not found'],
+    [function f(n) { counter += 1; return n + counter; }, 'not deterministic'],
+    [function f(n) { return () => n; }, 'no plain answers'],
+  ];
+  for (const [fn, want] of reasons) assert.strictEqual(why(fn), want, String(fn));
+  const [res] = P.probeFunction({ f: (n) => (n > 3 ? 'big' : n * 2) }, 'f', (n) => (n > 3 ? 'big' : n * 2), 7);
+  // Вид - тот, где ответов больше всего: дробные числа дают и «big», и разные удвоения.
+  assert.deepStrictEqual([res.params, res.kinds], [['n'], ['float']]);
+  assert.ok(res.cases.some((x) => x.args === '[3]' && x.value === '6') && res.cases.some((x) => x.value === '"big"'));
+  // Функция пропускает чужой вид мимо веток («вход как есть» весит половину): вид - текст, не число.
+  const pass = (v) => (v.length < 4 ? `${v}!` : v);
+  assert.deepStrictEqual(P.probeFunction({ f: pass }, 'f', pass, 7)[0].kinds, ['str']);
+  const [raises] = P.probeFunction({ f: (s) => s.toUpperCase() }, 'f', (s) => s.toUpperCase(), 7);
+  assert.ok(raises.cases.every((x) => x.expect === 'ok') && raises.kinds[0] === 'str');
+  const neg = (n) => { if (n < 0) throw new RangeError('neg'); return n * 2; };
+  const [bad] = P.probeFunction({ f: neg }, 'f', neg, 7);
+  assert.ok(bad.cases.some((x) => x.expect === 'raises' && x.value === 'RangeError'));
+  assert.deepStrictEqual(P.call({ f: () => { throw new P.Blocked('x'); } }, 'f', [])[0], ['blocked', null]);
+  assert.deepStrictEqual(P.call({ f: async () => 1 }, 'f', [])[0], ['async', null]);
+  // Где функция в файле и что собирается из модуля.
+  assert.deepStrictEqual(P.lines('a\nfunction g() {\n  return 1;\n}\n', 'function g() {\n  return 1;\n}'), { start: 2, end: 4 });
+  assert.strictEqual(P.lines('x', 'function h() {}'), null);
+  const mod = { b() { return 1; }, a: { c(n) { return n; }, deep: { d() { return 2; } } }, arr: [() => 1], get boom() { throw new Error('x'); }, plain: Object.create(null) };
+  mod.plain.e = (n) => n;
+  const found = [];
+  P.collect(mod, '', 0, found);
+  assert.deepStrictEqual(found.map((f) => (f.owner ? `${f.owner}.${f.name}` : f.name)), ['a.c', 'b', 'plain.e']);
+  P.collect(null, '', 0, found);
+  assert.strictEqual(found.length, 3);
+});
+
+test('branch: every git step that fails is named, nothing half-made is reported as done', () => {
+  const dir = tmpDir('ps-gen-gitfail-');
+  try {
+    fs.mkdirSync(path.join(dir, '.git'));
+    const steps = ['rev-parse --verify HEAD', 'read-tree', 'hash-object', 'update-index', 'write-tree', 'commit-tree', 'update-ref'];
+    const errors = ['no-head', 'read-tree', 'hash-object', 'update-index', 'write-tree', 'commit-tree', 'update-ref'];
+    steps.forEach((step, i) => {
+      const runSync = (cmd, args) => {
+        const line = args.filter((a) => !a.startsWith('user.')).join(' ');
+        if (line.includes(step)) return { code: 1, stdout: '', stderr: 'x' };
+        if (line.includes('--quiet')) return { code: 1, stdout: '', stderr: '' };   // ветки нет
+        if (line.startsWith('config')) return { code: i % 2, stdout: 'Name\n', stderr: '' };
+        return { code: 0, stdout: 'abc123\n', stderr: '' };
+      };
+      assert.deepStrictEqual(toBranch(dir, [{ path: 'a\\b.py', content: 'x' }], { runSync }), { ok: false, error: errors[i] });
+    });
+    const ok = toBranch(dir, [{ path: 'a.py', content: 'x' }], { runSync: (cmd, args) => (args.includes('--quiet') ? { code: 1 } : { code: 0, stdout: 'abc123\n' }) });
+    assert.deepStrictEqual([ok.ok, ok.commit], [true, 'abc123']);
+    const taken = toBranch(dir, [], { runSync: () => ({ code: 0, stdout: 'abc\n' }) });
+    assert.deepStrictEqual(taken, { ok: false, error: 'branch-exists' });
+  } finally { rm(dir); }
+});
+
+// ---------- Lua и C# без lupa и dotnet: двойники харнесса и dotnet ----------
+// Двойник считает выражение после return настоящим JS - мутант в файле копии меняет ответ так же,
+// как изменил бы его в игре или в .NET. Так проверяется весь конвейер: пробник, черновик, два
+// прогона, мутанты, отбор, итоговые файлы.
+const exprOf = (text) => {
+  const m = String(text).match(/return ([^;\n]+);?\s*\n/);
+  try { return new Function('n', `return (${m[1]});`); } catch { return null; }
+};
+const ok = (stdout, code = 0) => ({ code, stdout, stderr: '' });
+
+function fakeHarness(o = {}) {
+  return async (cmd, args) => {
+    if (o.noPython) return { code: null, stdout: '', stderr: '', error: 'ENOENT' };
+    const [, modDir, scen] = args;
+    if (path.basename(scen).startsWith('psgen-probe-')) {
+      if (o.noLupa) return { code: 1, stdout: '', stderr: "ModuleNotFoundError: No module named 'lupa'" };
+      const cases = [-2, 0, 3, 10].map((n) => `PSGEN\tcase\tdouble\t{${n}}\tok {${n * 2 + 1}}`);
+      return ok([...cases, 'PSGEN\tfn\tdouble\t1\t3\tn\tnum', 'PSGEN\tdrop\tnoisy\t5\t7\tengine noise', 'PSGEN\tdone', ...cases, 'PSGEN\tdone'].join('\n'));
+    }
+    const src = fs.readFileSync(path.join(modDir, 'main.lua'), 'utf8');
+    const f = exprOf(src);
+    if (!f) return { code: 1, stdout: '', stderr: 'syntax error' };
+    // Движок ругается на вычитание (как на неизвестный вызов): проверок не провалено, но прогон красный.
+    if (/ - /.test(src)) return ok('RESULT: 0 failed', 1);
+    const out = [];
+    for (const m of fs.readFileSync(scen, 'utf8').matchAll(/^law\("(\w+)", \{(-?\d+)\}, 1, "ok \{(-?\d+)\}"\)$/gm)) {
+      if (String(f(Number(m[2]))) !== m[3]) out.push(`FAIL score-gen ${m[1]}: {${m[2]}}`);
+    }
+    const failed = out.length;
+    out.push(`RESULT: ${failed} failed`);
+    return ok(out.join('\n'), failed ? 1 : 0);
+  };
+}
+
+const LUA_FIX = {
+  '_shared/harness/run.py': '# the real one runs Lua 5.1 through lupa\n',
+  'Mod1/mod/main.lua': 'local function double(n)\n\treturn n * 2 + 1\nend\n',
+  'Mod1/mod/info.txt': 'name = Mod1\n',
+};
+
+test('end to end, Lua (harness double): law file per mod, kept function catches mutants; no Python and no lupa are notes', async () => {
+  const dir = tmpDir('ps-gen-lua-');
+  try {
+    writeFiles(dir, LUA_FIX);
+    const before = treeHash(dir);
+    const r = await gen.generate(dir, { langs: ['lua'], runAsync: fakeHarness(), python: 'python' });
+    const l = r.langs[0];
+    assert.strictEqual(l.lang, 'lua');
+    assert.deepStrictEqual(l.kept.map((k) => [k.file, k.target]), [['Mod1/tests/score_gen_law.lua', 'Mod1/mod/main.lua: double']]);
+    assert.ok(l.mutants.total >= 3 && l.mutants.caught === l.mutants.total, JSON.stringify(l.mutants));
+    assert.deepStrictEqual(l.dropped, [{ target: 'Mod1/mod/main.lua: noisy', why: 'engine noise' }]);
+    assert.match(r.files[0].content, /^law\("double", \{3\}, 1, "ok \{7\}"\)$/m);
+    assert.match(r.files[0].content, /^-- {3}double: catches \d+ mutants?: line 2 /m);
+    assert.strictEqual(treeHash(dir), before);
+    const again = await gen.generate(dir, { langs: ['lua'], runAsync: fakeHarness(), python: 'python' });
+    assert.strictEqual(again.patch, r.patch);
+    assert.deepStrictEqual((await gen.generate(dir, { langs: ['lua'], runAsync: fakeHarness({ noPython: true }) })).langs[0].notes, ['no-python']);
+    const nl = (await gen.generate(dir, { langs: ['lua'], runAsync: fakeHarness({ noLupa: true }) })).langs[0];
+    assert.deepStrictEqual([nl.notes, nl.skipped], [['no-targets'], [{ file: 'Mod1/mod/main.lua', why: 'no lupa in the project Python' }]]);
+  } finally { rm(dir); }
+});
+
+function fakeDotnet(o = {}) {
+  let probeRuns = 0;
+  return async (cmd, args) => {
+    assert.strictEqual(cmd, 'dotnet');
+    if (o.noDotnet) return { code: null, stdout: '', stderr: '', error: 'ENOENT' };
+    if (args[0] === 'build') {
+      if (o.buildFails && /Tests\.csproj$/.test(args[1])) return ok('error CS1002', 1);
+      if (o.probeBuildFails && /psgen-probe\.csproj$/.test(args[1])) return ok('error', 1);
+      return ok('');
+    }
+    if (/psgen-probe\.dll$/.test(args[0])) {
+      probeRuns += 1;
+      const specs = JSON.parse(fs.readFileSync(args[1], 'utf8'));
+      const L = [];
+      for (const sp of specs) {
+        L.push(JSON.stringify({ start_probe: sp.id }));
+        if (sp.name === 'Slow') return ok(L.join('\n'), 1);   // завис или упал на нём
+        if (sp.name === 'Rnd') { L.push(JSON.stringify({ id: sp.id, dropped: 'not deterministic' })); continue; }
+        L.push(JSON.stringify({ id: sp.id, full: 'Demo.MathX', cases: [-2, 0, 3, 10].map((n) => ({ args: String(n), expect: 'ok', value: String(n * 2 + 1) })) }));
+      }
+      L.push(JSON.stringify({ done: true }));
+      return ok(L.join('\n'));
+    }
+    if (args[0] === 'test') {
+      if (o.noTrx) return ok('build failed', 1);
+      const testDir = path.dirname(args[1]);
+      const f = exprOf(fs.readFileSync(path.join(testDir, '..', 'Lib', 'MathX.cs'), 'utf8'));
+      const res = [];
+      const gdir = path.join(testDir, 'ScoreGen');
+      for (const file of fs.existsSync(gdir) ? fs.readdirSync(gdir) : []) {
+        const text = fs.readFileSync(path.join(gdir, file), 'utf8');
+        const cls = path.basename(file, '.cs');
+        for (const m of text.matchAll(/public void (\w+)\(\)\s*\{([\s\S]*?)\n {8}\}/g)) {
+          let pass = !!f;
+          for (const a of m[2].matchAll(/Assert\.Equal\(\(object\)\((-?\d+)\), Call\(\(\) => Demo\.MathX\.\w+\((-?\d+)\)\)\);/g)) if (!f || String(f(Number(a[2]))) !== a[1]) pass = false;
+          res.push(`<UnitTestResult testName="ProjectScore.Generated.${cls}.${m[1]}" outcome="${pass ? 'Passed' : 'Failed'}" />`);
+        }
+      }
+      const trxDir = args[args.indexOf('--results-directory') + 1];
+      const name = args[args.indexOf('--logger') + 1].replace(/^trx;LogFileName=/, '');
+      fs.mkdirSync(trxDir, { recursive: true });
+      fs.writeFileSync(path.join(trxDir, name), `<TestRun><Results>${res.join('')}</Results></TestRun>`);
+      return ok('', res.some((x) => x.includes('Failed')) ? 1 : 0);
+    }
+    throw new Error(`unexpected dotnet ${args.join(' ')}`);
+  };
+}
+
+const CS_FIX = {
+  'Lib/Lib.csproj': '<Project Sdk="Microsoft.NET.Sdk">\n  <PropertyGroup>\n    <TargetFramework>net8.0</TargetFramework>\n  </PropertyGroup>\n</Project>\n',
+  'Lib/MathX.cs': 'namespace Demo\n{\n    public static class MathX\n    {\n        public static int Twice(int n)\n        {\n            return n * 2 + 1;\n        }\n\n        public static int Slow(int n)\n        {\n            while (n > 0) { }\n            return n;\n        }\n\n        public static int Rnd(int n)\n        {\n            return n;\n        }\n    }\n}\n',
+  'Tests/Tests.csproj': '<Project Sdk="Microsoft.NET.Sdk">\n  <PropertyGroup>\n    <TargetFramework>net8.0</TargetFramework>\n  </PropertyGroup>\n  <ItemGroup>\n    <PackageReference Include="xunit" Version="2.9.2" />\n    <ProjectReference Include="..\\Lib\\Lib.csproj" />\n  </ItemGroup>\n</Project>\n',
+};
+
+test('end to end, C# (dotnet double): xUnit class in ScoreGen, hung and random methods dropped; build problems are notes', async () => {
+  const dir = tmpDir('ps-gen-cs-');
+  try {
+    writeFiles(dir, CS_FIX);
+    const before = treeHash(dir);
+    const r = await gen.generate(dir, { langs: ['csharp'], runAsync: fakeDotnet() });
+    const c = r.langs[0];
+    assert.deepStrictEqual(c.kept.map((k) => [k.file, k.target]), [['Tests/ScoreGen/ScoreGen_MathX.cs', 'Lib/MathX.cs: MathX.Twice']]);
+    assert.ok(c.mutants.caught > 0 && c.mutants.caught === c.mutants.total, JSON.stringify(c.mutants));
+    assert.deepStrictEqual(c.dropped.map((d) => d.why).sort(), ['hangs or crashes', 'not deterministic']);
+    assert.match(r.files[0].content, /Assert\.Equal\(\(object\)\(7\), Call\(\(\) => Demo\.MathX\.Twice\(3\)\)\);/);
+    assert.strictEqual(treeHash(dir), before);
+    const note = async (o) => (await gen.generate(dir, { langs: ['csharp'], runAsync: fakeDotnet(o) })).langs[0];
+    assert.deepStrictEqual((await note({ noDotnet: true })).notes, ['no-dotnet']);
+    assert.deepStrictEqual((await note({ buildFails: true })).notes, ['build-failed']);
+    assert.deepStrictEqual((await note({ noTrx: true })).notes, ['build-failed']);
+    const pb = await note({ probeBuildFails: true });
+    assert.deepStrictEqual([pb.notes, pb.skipped], [['no-targets'], [{ file: 'Lib/Lib.csproj', why: 'probe build failed' }]]);
   } finally { rm(dir); }
 });
 
@@ -354,13 +618,13 @@ test('server: /api/gen job, patch download, branch by button; unknown job 404; p
   const { start } = require('../../src/server/server');
   const { QUIET } = require('./helpers');
   const req = (port, method, url, body) => new Promise((resolve, reject) => {
-    const r = http.request({ host: '127.0.0.1', port, method, path: url, headers: Object.assign({ Host: `127.0.0.1:${port}` }, body ? { 'Content-Type': 'application/json' } : {}) }, (res) => {
+    const r = http.request({ host: '127.0.0.1', port, method, path: url, headers: Object.assign({ Host: `127.0.0.1:${port}` }, body ? { 'Content-Type': Buffer.isBuffer(body) ? 'application/zip' : 'application/json' } : {}) }, (res) => {
       const parts = [];
       res.on('data', (c) => parts.push(c));
       res.on('end', () => { const text = Buffer.concat(parts).toString('utf8'); let json = null; try { json = JSON.parse(text); } catch { /* текст */ } resolve({ status: res.statusCode, headers: res.headers, text, json }); });
     });
     r.on('error', reject);
-    if (body) r.write(JSON.stringify(body));
+    if (body) r.write(Buffer.isBuffer(body) ? body : JSON.stringify(body));
     r.end();
   });
   const root = tmpDir('ps-gen-srv-');
@@ -373,6 +637,14 @@ test('server: /api/gen job, patch download, branch by button; unknown job 404; p
   const port = server.address().port;
   try {
     assert.strictEqual((await req(port, 'POST', '/api/gen', { path: path.join(root, 'nope') })).status, 404);
+    // Код из ZIP чужой: писать к нему тесты (а значит, запускать его) - только с confirm.
+    const importer = require('../../src/core/importer');
+    const zsrc = path.join(root, 'zsrc');
+    writeFiles(zsrc, { 'Z/a.py': 'def f(n):\n    return n\n' });
+    spawnSync(importer.tarExe(), ['-a', '-c', '-f', path.join(root, 'Z.zip'), '-C', zsrc, 'Z'], { windowsHide: true });
+    const up = await req(port, 'POST', '/api/import-zip?name=Z.zip', fs.readFileSync(path.join(root, 'Z.zip')));
+    assert.strictEqual(up.status, 200);
+    assert.strictEqual((await req(port, 'POST', '/api/gen', { path: up.json.path })).status, 409);
     const r = await req(port, 'POST', '/api/gen', { path: proj, langs: ['python', 'cobol'] });
     assert.strictEqual(r.status, 202);
     assert.strictEqual((await req(port, 'GET', `/api/gen/patch?job=${r.json.id}`)).status, 404, 'not done yet or no result');

@@ -58,13 +58,17 @@ const VALUES = {
   obj: [{ a: 1 }, {}, { a: 1, b: 2 }, { x: 'y' }],
 };
 const HINTS = [
-  [/(^|_)(n|i|j|k|count|num|number|size|idx|index|level|depth|width|height|w|h|x|y|z|row|col|year|month|day|sec|secs|seconds|ms|min|max|total|age|score|amount|qty|len|length|days|seed|bits|lives|step|steps|cols|rows|id)$|(Count|Index|Size|Id|Num|Width|Height|Len|Ms)$/i, 'int'],
+  [/(^|_)(n|i|j|k|count|num|number|size|idx|index|level|depth|width|height|w|h|x|y|z|row|col|year|month|day|sec|secs|seconds|ms|min|max|total|age|score|amount|qty|len|length|days|seed|bits|lives|step|steps|cols|rows|id)$/i, 'int'],
+  [/[a-z0-9](Count|Index|Size|Id|Num|Width|Height|Len|Ms)$/, 'int'],   // только верблюжий хвост: items - не «ms»
   [/(^|_)(rate|ratio|factor|scale|alpha|t|dt|speed|angle|deg|rad|price|value|val|weight|percent|pct|temp|lat|lon|progress|volume)$/i, 'float'],
-  [/(^|_)(s|str|text|txt|name|title|word|line|label|key|path|file|url|msg|message|prefix|suffix|sep|query|code|lang|tag|fmt|pattern|ext|email|slug|hex|color|theme|mode|type|kind)$|(Name|Text|Key|Path|Url|Str|Label|Title)$/i, 'str'],
+  [/(^|_)(s|str|text|txt|name|title|word|line|label|key|path|file|url|msg|message|prefix|suffix|sep|query|code|lang|tag|fmt|pattern|ext|email|slug|hex|color|theme|mode|type|kind)$/i, 'str'],
+  [/[a-z0-9](Name|Text|Key|Path|Url|Str|Label|Title)$/, 'str'],
   [/^(is|has|use|allow|enable|with|do|show|strict|force|verbose|reverse|flag)([A-Z_]|$)/, 'bool'],
-  [/(^|_)(items|values|nums|numbers|xs|ys|list|arr|array|seq|data|scores|vals|cells|grid)$|(List|Array|Items)$/i, 'list'],
+  [/(^|_)(items|values|nums|numbers|xs|ys|list|arr|array|seq|data|scores|vals|cells|grid)$/i, 'list'],
+  [/[a-z0-9](List|Array|Items)$/, 'list'],
   [/(^|_)(names|words|lines|keys|tags|texts|strings|labels|parts|tokens|args)$/i, 'list_str'],
-  [/(^|_)(o|obj|opts|options|config|cfg|params|attrs|settings|counts|map|dict|state|props)$|(Options|Config|State)$/i, 'obj'],
+  [/(^|_)(o|obj|opts|options|config|cfg|params|attrs|settings|counts|map|dict|state|props)$/i, 'obj'],
+  [/[a-z0-9](Options|Config|State)$/, 'obj'],
 ];
 
 // Параметры из текста функции: [{ name, def }] или null (деструктуризация, ...rest).
@@ -118,6 +122,11 @@ function valuesOf(kind, extra) {
   for (const v of extra[kind] || []) if (!vals.some((x) => lit.same(x, v))) vals.push(v);
   if (kind === 'list' && extra.int && extra.int.length) vals.push([...new Set(extra.int)].sort((a, b) => a - b).slice(0, 6));
   if (kind === 'list_str' && extra.str && extra.str.length) vals.push(extra.str.slice(0, 4));
+  // длины на границе: число в теле часто сравнивают с length
+  const sizes = (extra.int || []).filter((n) => n > 0 && n <= 40).slice(0, 6);
+  const add = (v) => { if (!vals.some((x) => lit.same(x, v))) vals.push(v); };
+  if (kind === 'str') sizes.forEach((n) => add('a'.repeat(n)));
+  if (kind === 'list') sizes.slice(0, 4).forEach((n) => add(Array.from({ length: n }, (_, i) => i + 1)));
   return vals;
 }
 
@@ -158,7 +167,7 @@ function chooseKinds(owner, name, kinds, extra) {
     let best = null;
     let bestScore = 0;
     for (const cand of cands) {
-      const seen = new Set();
+      const seen = new Map();
       let typeErrors = 0;
       const vals = valuesOf(cand, extra);
       for (const v of vals) {
@@ -166,11 +175,13 @@ function chooseKinds(owner, name, kinds, extra) {
         const [[st, val]] = call(owner, name, args);
         if (st === 'blocked' || st === 'async') return null;
         if (st === 'raises' && val === 'TypeError') typeErrors++;
-        // считаются только ответы: вид, на котором функция падает, не «разнообразнее»
-        if (st === 'ok') { let key = '?'; try { key = lit.src(val); } catch { /* не записать */ } seen.add(key); }
+        // считаются только ответы: вид, на котором функция падает, не «разнообразнее»;
+        // ответ «вход как есть» весит половину - так функция пропускает чужой вид мимо своих веток
+        if (st === 'ok') { let key = '?'; try { key = lit.src(val); } catch { /* не записать */ } seen.set(key, Math.max(seen.get(key) || 0, key === lit.src(v) ? 0.5 : 1)); }
       }
       if (typeErrors === vals.length || !seen.size) continue;
-      if (seen.size > bestScore) { best = cand; bestScore = seen.size; }
+      const score = [...seen.values()].reduce((a, b) => a + b, 0) + (cand === kinds[i] ? 1 : 0);
+      if (score > bestScore) { best = cand; bestScore = score; }
     }
     if (!best) return null;
     out[i] = best;
@@ -287,4 +298,5 @@ async function main() {
   process.stdout.write('', () => process.reallyExit(0));
 }
 
-main();
+if (require.main === module) main();
+else module.exports = { params, kindOf, constants, valuesOf, casesFor, chooseKinds, probeFunction, lines, collect, call, Blocked, VALUES };

@@ -149,7 +149,7 @@ async function generateLang(root, mod, opts, base) {
       result.files.push({ path: f.path, content: f.content, lang: mod.lang });
       for (const t of tests) {
         const kills = keptIds.get(t.id).map((k) => byKey.get(k)).map((m) => ({ file: m.file, line: m.line, desc: m.desc }));
-        result.kept.push({ id: t.id, file: f.path, target: `${t.target.file}: ${t.target.name}`, cases: (t.target.cases || []).length, kills });
+        result.kept.push({ id: t.id, file: f.path, target: `${t.target.file}: ${t.target.label || `${t.target.cls ? `${t.target.cls}.` : ''}${t.target.name}`}`, cases: (t.target.cases || []).length, kills });
       }
     }
     return result;

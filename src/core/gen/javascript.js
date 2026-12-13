@@ -39,7 +39,7 @@ function sources(files, read) {
     const text = read(f);
     if (text === null || text === undefined || text.length > 400000) continue;
     if (/\brequire\(['"]electron['"]\)/.test(text)) continue;
-    if (!/\bfunction\b|=>/.test(text)) continue;
+    if (!/\bfunction\b|=>|^\s*(?:async\s+)?[\w$]+\s*\([^()]*\)\s*\{/m.test(text)) continue;   // и методы { half(n) { } }
     const mode = modeOf(f, text, typeModule);
     const cls = common.classify(f, null);
     out.push({ file: f, mode, core: cls.core, ui: cls.ui });
@@ -69,7 +69,7 @@ async function probeFile(ctx, src) {
       else if (l.function) {
         started = null;
         if (l.dropped) dropped.push({ file: src.file, name: l.function, why: l.dropped });
-        else if (!targets.some((t) => t.name === l.function)) targets.push(Object.assign({}, l, { file: src.file, mode: src.mode, name: l.function, prop: l.name }));
+        else if (!targets.some((t) => t.name === l.function)) targets.push(Object.assign({}, l, { file: src.file, mode: src.mode, name: l.function, prop: l.name, label: l.function === '__self__' ? '(module)' : l.function }));
       }
     }
     if (done || r.cancelled) break;
