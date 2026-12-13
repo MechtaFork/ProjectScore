@@ -14,6 +14,36 @@ const ROOT = path.join(__dirname, '..');
 const T = (name) => `tests/core/${name}.test.js`;
 
 const MUTANTS = [
+  // П-030: 10 тем Paint вместо старых пяти
+  { name: 'П-030: old light theme goes to OLED', file: 'web/theme.js', from: "light: 'cotton', night:", to: "light: 'oled', night:", test: T('themes') },
+  { name: 'П-030: theme block lost from themes.css', file: 'web/themes.css', from: '/* themes-10:css:end */', to: '/* themes-10:css:end */\n:root[data-theme="glass"] { --text: #fff; }', test: T('themes') },
+  { name: 'П-030: woff2 served as a download', file: 'src/server/server.js', from: ", '.woff2': 'font/woff2' };", to: ' };', test: T('server-cli') },
+  { name: 'П-030: current card without the check', file: 'web/app.js', from: "      b.setAttribute('aria-selected', String(th.id === active));", to: "      b.setAttribute('aria-selected', 'false');", app: 'tests/app/page.spec.js', grep: '10 themes as cards' },
+  { name: 'П-030: card preview in the page colours', file: 'web/app.js', from: '    const [bg, text, accent] = th.sw;\n    const box', to: "    const [bg, text, accent] = ['var(--app-base)', 'var(--text)', 'var(--accent)'];\n    const box", app: 'tests/app/page.spec.js', grep: '10 themes as cards' },
+  { name: 'П-030: arrows do not move between cards', file: 'web/app.js', from: "      cards[Math.max(0, Math.min(cards.length - 1, i + step))].focus();", to: '', app: 'tests/app/page.spec.js', grep: '10 themes as cards' },
+  { name: 'П-030: snow over the panels', file: 'web/app.css', from: '#fx-layer.fx-snow, #fx-layer.fx-frost { z-index: 0; }', to: '#fx-layer.fx-snow, #fx-layer.fx-frost { z-index: 5; }', app: 'tests/app/page.spec.js', grep: 'theme effects' },
+  { name: 'П-030: no windows over the panels', file: 'web/app.js', from: "  const FX_HOLES = ['.panel', '.top', '.theme-menu'];", to: "  const FX_HOLES = ['.top'];", app: 'tests/app/page.spec.js', grep: 'theme effects' },
+  { name: 'П-030: busy page file not retried', file: 'src/server/server.js', from: "      if (!TRANSIENT.has(e.code) || i >= tries) throw e;", to: '      throw e;', test: T('server-cli') },
+  { name: 'П-030: missing file retried', file: 'src/server/server.js', from: "      if (!TRANSIENT.has(e.code) || i >= tries) throw e;", to: '      if (i >= tries) throw e;', test: T('server-cli') },
+  { name: 'П-030: retro95 green and red too light', file: 'web/app.css', from: ':root[data-theme="retro95"] { --good: #004a00; --bad: #8b0000; }', to: '', app: 'tests/app/page.spec.js', grep: 'look law retro95 1280' },
+  { name: 'П-030: muted text on the active row', file: 'web/app.css', from: '.projects button[aria-current="true"] .p-rel, .tcard', to: '.projects button[aria-current="false"] .p-rel, .tcard', app: 'tests/app/page.spec.js', grep: 'look law term-amber 1280' },
+  { name: 'П-030: muted text on the selected card', file: 'web/app.css', from: ', .tcard[aria-selected="true"] .tc-text small { color: var(--text); }', to: ' { color: var(--text); }', app: 'tests/app/page.spec.js', grep: 'look law winter-night 1280' },
+  { name: 'П-030: pale secondary text', file: 'web/app.css', from: '  --muted: color-mix(in srgb, var(--text) 74%, var(--app-base));', to: '  --muted: color-mix(in srgb, var(--text) 40%, var(--app-base));', app: 'tests/app/page.spec.js', grep: 'look law cotton 1280' },
+  { name: 'П-436: AKIA inside base64 is a key', file: 'src/core/analyzers/security.js', from: "re: /(?<![A-Za-z0-9+/])AKIA[0-9A-Z]{16}(?![A-Za-z0-9+/=])/ }", to: "re: /AKIA[0-9A-Z]{16}/ }", test: T('security') },
+  { name: 'Б19: half checked counts as well checked', file: 'src/core/format.js', from: 'return c.total > 0 && c.done * 2 > c.total;', to: 'return c.total > 0 && c.done * 2 >= c.total;', test: T('final') },
+  { name: 'Б19: skipped checks counted as done', file: 'src/core/format.js', from: 'return { done: need.filter((c) => c.status === \'ok\' || c.status === \'fail\').length, total: need.length };', to: 'return { done: need.filter((c) => c.status !== \'skip\' || true).length, total: need.length };', test: T('final') },
+  { name: 'Б19: na counted as needed', file: 'src/core/format.js', from: 'const need = checks.filter((c) => c.status !== \'na\');', to: 'const need = checks;', test: T('final') },
+  { name: 'Б19: weak section is a strength', file: 'src/core/summary.js', from: 's.score !== null && s.score >= 85 && wellChecked(s))', to: 's.score !== null && s.score >= 85)', test: T('final') },
+  { name: 'Б19: weak section stays in the rating row', file: 'src/core/rating.js', from: '[s.id, wellChecked(s) ? s.score : null]', to: '[s.id, s.score]', test: T('final') },
+  { name: 'Б19: rating overall from all sections', file: 'src/core/rating.js', from: 'const good = report.sections.filter((s) => wellChecked(s));', to: 'const good = report.sections;', test: T('final') },
+  { name: 'Б19: models not in the rating', file: 'src/core/rating.js', from: 'const models = mdl && mdl.weight && typeof mdl.score === \'number\' ? mdl.score : null;', to: 'const models = null;', test: T('final') },
+  { name: 'В4: constants are plural findings', file: 'src/core/analyzers/texts.js', from: 'if (!CONST_SLOT.test(m[1])) return m[0];', to: 'return m[0];', test: T('look-texts') },
+  { name: 'В10: no fallback to node --test', file: 'src/core/tests/js-run.js', from: '    if (nt.length === 0) { result.notes.push(\'no-test-script\'); return result; }', to: '    if (nt.length >= 0) { result.notes.push(\'no-test-script\'); return result; }', test: T('misc-branches') },
+  { name: 'В10: node --test in the root, not in tests/', file: 'src/core/tests/js-run.js', from: 'dirs.add(files.includes(`${d}/package.json`) ? d : \'\');', to: 'dirs.add(\'\');', test: T('misc-branches') },
+  { name: 'Б7: install scripts run', file: 'src/core/tests/js-run.js', from: '\'npm ci --no-audit --no-fund --ignore-scripts\'', to: '\'npm ci --no-audit --no-fund\'', test: T('misc-branches') },
+  { name: 'Б7: installed into the project itself', file: 'src/core/tests/js-run.js', from: '        const cwd = path.join(copy.dir, p.dir);', to: '        const cwd = path.join(root, p.dir);', test: T('misc-branches') },
+  { name: 'Б7: failed install still runs the tests', file: 'src/core/tests/js-run.js', from: 'result.output = `${ir.stdout || \'\'}\\n${ir.stderr || \'\'}`.slice(-4000); continue; }', to: 'result.output = `${ir.stdout || \'\'}\\n${ir.stderr || \'\'}`.slice(-4000); }', test: T('misc-branches') },
+  { name: 'В1: call named as a function', file: 'src/core/code/parse.js', from: 'if (m[3] && /\\bfunction\\b/.test(m[0].slice(m[0].indexOf(\'(\')))) { re.lastIndex = m.index + m[0].indexOf(\'(\') + 1; continue; }', to: '', test: T('code') },
   // Баллы
   { name: 'score: not checked counted as zero', file: 'src/core/score.js', from: "if (s.score === null || s.score === undefined) continue;", to: "if (s.score === undefined) continue;", test: T('score') },
   { name: 'score: divided by all weights', file: 'src/core/score.js', from: 'score: weight === 0 ? null : Math.round(sum / weight),', to: 'score: weight === 0 ? null : Math.round(sum / total),', test: T('score') },
@@ -74,7 +104,7 @@ const MUTANTS = [
   { name: 'health: fresh branches called forgotten', file: 'src/core/analyzers/health.js', from: 'if (now - Number(ts) * 1000 > 21 * DAY) stale.push(name);', to: 'stale.push(name);', test: T('health') },
   { name: 'health: merged worktree not noticed', file: 'src/core/analyzers/health.js', from: 'if (old || merged) bad.push(name);', to: 'if (old) bad.push(name);', test: T('health') },
   { name: 'memory: staleness never noticed', file: 'src/core/analyzers/health.js', from: 'if (lag > 3) {', to: 'if (lag > 100000) {', test: T('health') },
-  { name: 'memory: exact file name not preferred', file: 'src/core/analyzers/health.js', from: 'if (base === `${k}project`) score = Math.max(score, 3);', to: 'if (base === `${k}project`) score = Math.max(score, 2);', test: T('health') },
+  { name: 'memory: exact file name not preferred', file: 'src/core/analyzers/health.js', from: 'if (base === `${k}project`) { score = Math.max(score, 3); continue; }', to: 'if (base === `${k}project`) { score = Math.max(score, 2); continue; }', test: T('health') },
   { name: 'memory: catalog line not looked up', file: 'src/core/analyzers/health.js', from: "else if (cat) checks.push(check('catalog', 'ok'));", to: "else if (true) checks.push(check('catalog', 'ok'));", test: T('health') },
   // Сборник с копиями игр (находка 25.10)
   { name: 'versions: nested game copies counted', file: 'src/core/versions.js', from: '|| NESTED_RE.test(f) ', to: '', test: T('docs-laws') },
@@ -95,11 +125,13 @@ const MUTANTS = [
   { name: 'js: regex literal with a quote breaks the body', file: 'src/core/tests/js.js', from: "if (text[j] === '/') { i = j; continue; }", to: '', test: T('static-tests') },
   { name: 'js: skipped tests not noticed', file: 'src/core/tests/js.js', from: "if (m[3] === '.skip' || m[3] === '.todo')", to: "if (m[3] === '.todo')", test: T('static-tests') },
   { name: 'csharp: braces in strings counted', file: 'src/core/tests/csharp.js', from: ".replace(/@?\"(?:[^\"\\\\]|\\\\.|\"\")*\"/g, '\"\"')", to: '', test: T('static-tests') },
-  { name: 'server: source outside the project served', file: 'src/server/server.js', from: '|| !file.startsWith(root + path.sep)', to: '', test: T('server-cli') },
+  { name: 'server: source outside the project served', file: 'src/server/server.js', from: "const root = knownRoot(String(url.searchParams.get('path') || ''));", to: "const root = fs.realpathSync.native(path.resolve(String(url.searchParams.get('path') || '.')));", test: T('safepath') },
   // Тесты JS и C# (этап 4)
   { name: 'js: parent test context leaks into the project run', file: 'src/core/tests/js-run.js', from: '  delete env.NODE_TEST_CONTEXT;\n', to: '', test: T('js-cs-run') },
-  { name: 'js: run without node_modules', file: 'src/core/tests/js-run.js', from: 'if ((p.plan.unit || p.plan.web) && p.deps.length && ', to: 'if (false && ', test: T('js-cs-run') },
-  { name: 'js: Electron tests not marked as never run', file: 'src/core/tests/js-run.js', from: "if (p.plan.app) result.electron = 'never';", to: '', test: T('js-cs-run') },
+  // образец встречался 2 раза с 8a62a5a (ветка «зависимости в копии») - мутант не запускался; теперь по мутанту на ветку
+  { name: 'js: run without node_modules (copy)', file: 'src/core/tests/js-run.js', from: "      if ((p.plan.unit || p.plan.web) && p.deps.length && !fs.existsSync(path.join(root, p.dir, 'node_modules')) && deep.deps) {", to: '      if (false) {', test: T('misc-branches') },
+  { name: 'js: run without node_modules', file: 'src/core/tests/js-run.js', from: "      } else if ((p.plan.unit || p.plan.web) && p.deps.length && !fs.existsSync(path.join(root, p.dir, 'node_modules'))) {", to: '      } else if (false) {', test: T('js-cs-run') },
+  { name: 'js: Electron tests not marked as never run', file: 'src/core/tests/js-run.js', from: "        result.electron = 'never';\n", to: '', test: T('js-cs-run') },
   { name: 'js: Playwright run without a pointer lock stub', file: 'src/core/tests/js-run.js', from: 'const safe = stubsPointerLock(files, read, p.dir) && headlessConfig(files, read, p.dir);', to: 'const safe = true;', test: T('js-cs-run') },
   { name: 'js: partial line that never ran', file: 'src/core/tests/js-run.js', from: 'if (counts.some((c) => c === 0) && (lineHits.get(line) || 0) > 0) partial.add(line);', to: 'if (counts.some((c) => c === 0)) partial.add(line);', test: T('js-cs-run') },
   { name: 'js: missing modules not read', file: 'src/core/tests/js-run.js', from: "if (!/^node:/.test(name)) out.add(name);", to: '', test: T('js-cs-run') },
@@ -166,12 +198,16 @@ const MUTANTS = [
   { name: 'import: links inside an archive allowed', file: 'src/core/importer.js', from: '      if (e.isSymbolicLink()) return false;\n', to: '', test: T('final') },
   { name: 'server: imported code runs without a confirm', file: 'src/server/server.js', from: "if (untrusted.has(dir.toLowerCase()) && body.confirm !== true)", to: 'if (false)', test: T('final') },
   { name: 'server: phone access without a key', file: 'src/server/server.js', from: "if (fromLan && url.pathname.startsWith('/api/') && keyOf(req, url) !== state.lan.key)", to: 'if (false)', test: T('final') },
+  { name: 'rating: coverage not in the row', file: 'src/core/rating.js', from: '    cover: tf.cover,\n', to: '', test: T('final') },
+  { name: 'rating: best language instead of worst', file: 'src/core/rating.js', from: 'return v.length ? Math.min(...v) : null;', to: 'return v.length ? Math.max(...v) : null;', test: T('final') },
+  { name: 'rating: not measured written as 0', file: 'src/core/rating.js', from: "    cover: core === null && all === null ? null : { core, all },", to: "    cover: { core: core || 0, all: all || 0 },", test: T('final') },
+  { name: 'rating: unparsed mutants counted', file: 'src/core/rating.js', from: "r.mutants && typeof r.mutants.total === 'number' && typeof r.mutants.caught === 'number'", to: 'r.mutants', test: T('final') },
   { name: 'rating: cancel ignored', file: 'src/core/rating.js', from: '    if (opts.signal && opts.signal.aborted) break;\n    const p = projects[i];', to: '    const p = projects[i];', test: T('final') },
   { name: 'cycle: CI threshold always ok', file: 'src/core/analyzers/cycle.js', from: "yes('cCiThreshold', ci.some(", to: "yes('cCiThreshold', true || ci.some(", test: T('final') },
   { name: 'models: weak counted as acceptable', file: 'src/core/analyzers/models.js', from: "return { verdict: value >= good ? 'good' : value >= ok ? 'ok' : 'weak', good, ok };", to: "return { verdict: value >= good ? 'good' : 'ok', good, ok };", test: T('models') },
   { name: 'models: claimed metric counts as measured', file: 'src/core/analyzers/models.js', from: '    let held = !!(v && heldOut);', to: '    let held = !!v;', test: T('models') },
   { name: 'models: LFS rule ignored', file: 'src/core/analyzers/models.js', from: '&& bytes > HEAVY && !lfs.some(', to: '&& bytes > HEAVY && ![].some(', test: T('models') },
-  { name: 'models: strong weaker than medium accepted', file: 'src/core/analyzers/models.js', from: "const verdictV = !grows ? 'weak' :", to: 'const verdictV =', test: T('models') },
+  { name: 'models: strong weaker than medium accepted', file: 'src/core/analyzers/models.js', from: "const verdictV = !grows ? 'weak' : vr >= 95", to: 'const verdictV = vr >= 95', test: T('models') },
   // Проекты и настройки
   { name: 'projects: foreign clones listed', file: 'src/core/projects.js', from: "if (owner !== 'foreign') {", to: 'if (true) {', test: T('projects-settings') },
   { name: 'projects: skip list ignored', file: 'src/core/projects.js', from: 'if (skip.has(r.toLowerCase())) continue;', to: '', test: T('projects-settings') },
@@ -182,16 +218,50 @@ const MUTANTS = [
   { name: 'server: Host not checked', file: 'src/server/server.js', from: "if (!hosts.has(host)) return send(res, 403, { error: 'bad host' });", to: '', test: T('server-cli') },
   { name: 'server: Origin not checked', file: 'src/server/server.js', from: "if (origin && !hosts.has(origin.replace(/^https?:\\/\\//i, '').toLowerCase())) { send(res, 403", to: "if (false) { send(res, 403", test: T('server-cli') },
   { name: 'server: path outside web served', file: 'src/server/server.js', from: "if (!file.startsWith(WEB + path.sep)) return send(res, 403, { error: 'forbidden' });", to: '', test: T('server-cli') },
+  // Ревью 30.10 (0.1.1): каждый новый закон ловит свой мутант
+  { name: 'safepath: link out of the project followed', file: 'src/core/safepath.js', from: 'if (!realFile || !within(realFile, realRoot)) return null;', to: 'if (!realFile) return null;', test: T('safepath') },
+  { name: 'server: source from any folder', file: 'src/server/server.js', from: 'return safepath.rootAllowed(p, list);', to: 'return safepath.rootAllowed(p, [p]);', test: T('safepath') },
+  { name: 'server: phone scores any folder', file: 'src/server/server.js', from: "if (fromLan && !knownRoot(body.path.trim())) return send(res, 403, { error: 'not a known project' });", to: '', test: T('safepath') },
+  { name: 'notes: 0 tests counted as a run', file: 'src/core/tests/notes.js', from: 'if (r.summary && !(r.summary.total > 0)) {', to: 'if (false) {', test: T('runs-honest') },
+  { name: 'notes: 0 tests green', file: 'src/core/tests/notes.js', from: "if (s && !(s.total > 0)) return 'none';", to: '', test: T('runs-honest') },
+  { name: 'python: coverage json without -i', file: 'src/core/tests/python.js', from: "'json', '-i', ", to: "'json', ", test: T('runs-honest') },
+  { name: 'python: failed coverage report silent', file: 'src/core/tests/python.js', from: 'if (first.covError) result.notes.push(', to: 'if (false) result.notes.push(', test: T('runs-honest') },
+  { name: 'python: pytest functions run by unittest', file: 'src/core/tests/python.js', from: 'if (!tools.pytest && st.plain > 0 && st.cases === 0) {', to: 'if (false) {', test: T('runs-honest') },
+  { name: 'python: unittest without -s tests', file: 'src/core/tests/python.js', from: "    args.push('-s', dir);\n", to: '', test: T('runs-honest') },
+  { name: 'python: own venv without pytest not said', file: 'src/core/tests/python.js', from: "py.own ? `venv-no-pytest:${py.venv}` : 'no-pytest'", to: "'no-pytest'", test: T('runs-honest') },
+  { name: 'runall: project verdict in every language row', file: 'src/core/runall.js', from: "| ${p.title} | ${VERDICT[r.verdict] || '?'} | ${r.lang} |", to: '| ${p.title} | ${p.verdict} | ${r.lang} |', test: T('runs-honest') },
+  { name: 'js-run: electron in a file path is a window test', file: 'src/core/tests/js-run.js', from: 'ELECTRON_RE.test(withoutPaths(cmd))', to: "ELECTRON_RE.test(cmd || '')", test: T('runs-honest') },
+  { name: 'js-run: no npm ci note', file: 'src/core/tests/js-run.js', from: "        result.notes.push(`no-node-modules:${p.dir || '.'}`);\n", to: '', test: T('runs-honest') },
+  { name: 'mods-run: build without the game', file: 'src/core/tests/mods-run.js', from: 'if (build && game && !(opts.exists || fs.existsSync)(game)) {', to: 'if (false) {', test: T('runs-honest') },
+  { name: 'common: CI timeout ignored', file: 'src/core/tests/common.js', from: 'ci ? Math.ceil(ci * 1.5) : 0', to: '0', test: T('runs-honest') },
+  { name: 'common: mutation_check.py not a mutate script', file: 'src/core/tests/common.js', from: '(mutate|mutant|mutation)', to: '(mutate)', test: T('runs-honest') },
+  { name: 'repo: work in another branch not found', file: 'src/core/repo.js', from: 'if (n >= minAhead && ', to: 'if (n >= 999 && ', test: T('runs-honest') },
+  { name: 'csharp-run: empty coverlet report silent', file: 'src/core/tests/csharp-run.js', from: "} else if (result.ran) result.notes.push('coverlet-empty');", to: '}', test: T('runs-honest') },
+  { name: 'csharp-run: time is the sum of tests', file: 'src/core/tests/csharp-run.js', from: 'const time = Number.isFinite(span) && span >= 0 ? span : ', to: 'const time = ', test: T('runs-honest') },
+  { name: 'python: default_rng is not a law', file: 'src/core/tests/python.js', from: 'default_rng\\(|', to: '', test: T('false-findings') },
+  { name: 'js: expect.poll is not a check', file: 'src/core/tests/js.js', from: '|\\bexpect\\.(poll|soft)\\s*\\(', to: '', test: T('false-findings') },
+  { name: 'js: check in a helper not counted', file: 'src/core/tests/js.js', from: ' && !callsHelper(body, helpers)) empty.push', to: ') empty.push', test: T('false-findings') },
+  { name: 'csharp: test name lost', file: 'src/core/tests/csharp.js', from: "const name = sig ? sig[1] : '?';", to: "const name = '?';", test: T('false-findings') },
+  { name: 'parse: regex literals as text', file: 'src/core/code/parse.js', from: "if (lang === 'js' && c === '/' && regexAllowed(out)) {", to: 'if (false) {', test: T('false-findings') },
+  { name: 'health: memory prefix word ignored', file: 'src/core/analyzers/health.js', from: '      if (!s && words[0] && words[0].length >= 5 && k.startsWith(words[0])) s = 1.5;\n', to: '', test: T('false-findings') },
+  { name: 'models: git-ignored model files counted', file: 'src/core/analyzers/models.js', from: 'const modelFiles = trackedModels.length ? trackedModels : walk(root)', to: 'const modelFiles = walk(root)', test: T('false-findings') },
+  { name: 'models: score passport not read', file: 'src/core/analyzers/models.js', from: '(passportOf(ptext) || scorePassportOf(ptext))', to: 'passportOf(ptext)', test: T('false-findings') },
+  { name: 'files: tags of other packages kept', file: 'src/core/files.js', from: 'return !name || name === own;', to: 'return true;', test: T('false-findings') },
+  { name: 'security: big history called no git', file: 'src/core/analyzers/security.js', from: "if (r.error === 'ENOBUFS') {", to: 'if (false) {', test: T('false-findings') },
+  { name: 'cli: weighted models say no score', file: 'src/cli.js', from: '    if (x.weight) out.push(', to: '    if (false) out.push(', test: T('false-findings') },
+  { name: 'messages: four dots', file: 'src/core/messages.js', from: ".replace(/\\.\\.\\.\\./g, '...');", to: ';', test: T('server-cli') },
+  { name: 'cli: unknown key is a folder', file: 'src/cli.js', from: "    else if (a.startsWith('--')) out.unknown = a;\n", to: '', test: T('server-cli') },
+  { name: 'page: chart labels scale with the viewBox', file: 'web/charts.js', from: '        t.style.fontSize = `${(Number(t.dataset.px) / k).toFixed(2)}px`;\n', to: '', app: 'tests/app/page.spec.js', grep: 'summary: ring' },
+  { name: 'common: copy is not a git repo', file: 'src/core/tests/common.js', from: '  if (opts.git !== false) gitShadow(root, dir);\n', to: '', test: T('runs-honest') },
   // Страница
-  { name: 'page: light theme muted text too pale', file: 'web/themes.css', from: '  --muted: rgba(27, 32, 48, 0.76);', to: '  --muted: rgba(27, 32, 48, 0.55);', app: 'tests/app/page.spec.js', grep: 'look law light' },
-  { name: 'page: light theme green too light', file: 'web/themes.css', from: '  --good: #087556;', to: '  --good: #0c8a68;', app: 'tests/app/page.spec.js', grep: 'look law light' },
+  { name: 'page: light theme green too light', file: 'web/app.css', from: '  --good: #087556; --mid: #9a6200; --bad: #c53030;', to: '  --good: #3fcf8e; --mid: #9a6200; --bad: #c53030;', app: 'tests/app/page.spec.js', grep: 'look law cotton' },
   { name: 'page: result panels stick together', file: 'web/app.css', from: '.content, #result { display: flex;', to: '.content { display: flex;', app: 'tests/app/page.spec.js', grep: 'look law glass 1280' },
-  { name: 'page: no narrow layout', file: 'web/app.css', from: '@media (max-width: 760px) {', to: '@media (max-width: 10px) {', app: 'tests/app/page.spec.js', grep: 'look law glass 360' },
+  { name: 'page: no narrow layout', file: 'web/app.css', from: '@media (max-width: 900px) {', to: '@media (max-width: 10px) {', app: 'tests/app/page.spec.js', grep: 'look law glass 360' },
   { name: 'page: small hint text', file: 'web/app.css', from: '.hint { color: var(--muted); margin: 8px 0 0; font-size: 13px; }', to: '.hint { color: var(--muted); margin: 8px 0 0; font-size: 12px; }', app: 'tests/app/page.spec.js', grep: 'look law formal 1280' },
   { name: 'page: long names not wrapped', file: 'web/app.css', from: '.summary .who h2 { margin: 0 0 4px; font-size: 20px; overflow-wrap: anywhere; }', to: '.summary .who h2 { margin: 0 0 4px; font-size: 20px; }', app: 'tests/app/page.spec.js', grep: 'look law night 360' },
-  { name: 'page: theme not saved', file: 'web/app.js', from: '    store(THEME_KEY, theme);\n', to: '', app: 'tests/app/page.spec.js', grep: 'five themes' },
+  { name: 'page: theme not saved', file: 'web/theme.js', from: '    try { if (storage) storage.setItem(STORAGE_KEY, theme.id); } catch (_) { /* не беда */ }\n    return theme.id;', to: '    return theme.id;', app: 'tests/app/page.spec.js', grep: '10 themes as cards' },
   { name: 'page: language not applied to findings', file: 'web/app.js', from: 'const tx = f.text[L];', to: 'const tx = f.text.ru;', app: 'tests/app/page.spec.js', grep: 'English' },
-  { name: 'page: unknown theme kept', file: 'web/app.js', from: "const theme = THEMES.includes(id) ? id : 'glass';", to: 'const theme = id;', app: 'tests/app/page.spec.js', grep: 'five themes' },
+  { name: 'page: unknown theme kept', file: 'web/theme.js', from: 'return has(MIGRATE, low) ? MIGRATE[low] : DEFAULT;', to: 'return low;', test: T('themes') },
   // Загрузка (замечание Алексея 25.10)
   { name: 'page: old numbers stay while loading', file: 'web/app.js', from: '    state.report = null;\n    state.loading = p;\n', to: '', app: 'tests/app/page.spec.js', grep: 'old numbers vanish' },
   { name: 'page: late answer for the previous project shown', file: 'web/app.js', from: '    if (id !== state.reqId) return;\n', to: '', app: 'tests/app/page.spec.js', grep: 'old numbers vanish' },
@@ -204,17 +274,27 @@ try { os.setPriority(process.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); 
 // --check: только проверить, что каждый образец мутанта встречается в файле ровно один раз.
 const checkOnly = process.argv.includes('--check');
 const filter = process.argv.slice(2).find((a) => !a.startsWith('--')) || '';
+const BACKUP = path.join(os.tmpdir(), 'projectscore-mutate-backup');
+fs.mkdirSync(BACKUP, { recursive: true });
+const backupOf = (rel) => path.join(BACKUP, rel.replace(/[\\/]/g, '__'));
+for (const f of fs.readdirSync(BACKUP)) {
+  const rel = f.split('__').join('/');
+  if (fs.existsSync(path.join(ROOT, rel))) { fs.copyFileSync(path.join(BACKUP, f), path.join(ROOT, rel)); console.log(`restored from a copy: ${rel}`); }
+  fs.unlinkSync(path.join(BACKUP, f));
+}
 let caught = 0;
 let total = 0;
 const survived = [];
 for (const m of MUTANTS) {
-  if (filter && !m.name.includes(filter)) continue;
+  // «re:a|b» - отбор регулярным выражением по имени (несколько групп мутантов за один прогон).
+  if (filter && !(filter.startsWith('re:') ? new RegExp(filter.slice(3)).test(m.name) : m.name.includes(filter))) continue;
   total += 1;
   const file = path.join(ROOT, m.file);
   const orig = fs.readFileSync(file, 'utf8');
   const count = orig.split(m.from).length - 1;
   if (count !== 1) { console.log(`?? ${m.name}: pattern found ${count} times - fix the mutant`); survived.push(m.name); continue; }
   if (checkOnly) { caught += 1; continue; }
+  fs.copyFileSync(file, backupOf(m.file));
   try {
     fs.writeFileSync(file, orig.replace(m.from, m.to));
     const args = m.app
@@ -223,7 +303,8 @@ for (const m of MUTANTS) {
     const r = spawnSync(process.execPath, args, { cwd: ROOT, encoding: 'utf8', windowsHide: true, timeout: 600000 });
     if (r.status !== 0) { caught += 1; console.log(`ok  ${m.name}`); } else { survived.push(m.name); console.log(`XX  ${m.name}: tests stayed green`); }
   } finally {
-    fs.writeFileSync(file, orig);
+    fs.copyFileSync(backupOf(m.file), file);
+    fs.unlinkSync(backupOf(m.file));
   }
 }
 console.log(`\nmutants caught: ${caught} of ${total}`);

@@ -38,6 +38,8 @@ function parseArgs(argv) {
     else if (a === '--lang') out.lang = argv[++i] === 'en' ? 'en' : 'ru';
     else if (a === '--port') out.port = Number(argv[++i]);
     else if (a === '--help' || a === '-h') out.help = true;
+    // Неизвестный ключ - ошибка, а не «папка --text» (ревью 30.10, В9).
+    else if (a.startsWith('--')) out.unknown = a;
     else out._.push(a);
   }
   return out;
@@ -69,7 +71,9 @@ function text(report, lang) {
   if (sm && sm.strengths.length) { out.push(lang === 'ru' ? '  Сильные стороны:' : '  Strengths:'); for (const x of sm.strengths) out.push(`    + ${t(x.text)}`); }
   if (sm && sm.weaknesses.length) { out.push(lang === 'ru' ? '  Слабые стороны:' : '  Weaknesses:'); for (const x of sm.weaknesses) out.push(`    - ${t(x.text)}`); }
   for (const x of Object.values(report.extras || {})) {
-    out.push(`  ${t(EXTRA_NAMES[x.id])} (${lang === 'ru' ? 'без баллов' : 'no score'})`);
+    // «Модели» с весом входят в общий балл (ревью 30.10, Б9) - показываем балл и вес, а не «без баллов».
+    if (x.weight) out.push(`  ${t(EXTRA_NAMES[x.id])} (${x.weight}): ${x.score === null || x.score === undefined ? (lang === 'ru' ? 'не проверено' : 'not checked') : `${x.score}/100`}`);
+    else out.push(`  ${t(EXTRA_NAMES[x.id])} (${lang === 'ru' ? 'без баллов' : 'no score'})`);
     for (const c of x.checks) {
       const mark = { ok: '+', fail: '-', skip: '?', na: '.' }[c.status];
       out.push(`    ${mark} ${t(c.name)}${c.note ? ` (${t(c.note)})` : ''}`);
@@ -82,11 +86,15 @@ function text(report, lang) {
   return out.join('\n');
 }
 
-const USAGE = 'usage: projectscore <folder> [--json] [--lang en] [--quick] [--deep [--flaky] [--probe] [--mutants] [--full]] | projectscore all [--full] | projectscore serve [--port N] [--open]';
+const USAGE = 'usage: projectscore <folder> [--json] [--lang en] [--quick] [--deep [--flaky] [--probe] [--mutants] [--full] [--look] [--speed]] | projectscore all [--full] | projectscore serve [--port N] [--open]';
 
 // io: { out(str), err(str) } - для тестов; serve возвращает сервер.
 async function main(argv, io = { out: (s) => process.stdout.write(s), err: (s) => process.stderr.write(s) }, env = process.env) {
   const args = parseArgs(argv);
+  if (args.unknown) {
+    io.err(`${args.lang === 'en' ? 'unknown option' : 'неизвестный ключ'}: ${args.unknown}\n${USAGE}\n`);
+    return { code: 2 };
+  }
   if (args.help || args._.length === 0) {
     io.err(`${USAGE}\n`);
     return { code: args.help ? 0 : 2 };
@@ -140,7 +148,8 @@ async function main(argv, io = { out: (s) => process.stdout.write(s), err: (s) =
       }))
       : scoreProject(dir, Object.assign({}, settings, { quick: !!args.quick }));
   } catch (e) {
-    io.err(`${e.message}\n`);
+    const ru = args.lang !== 'en';
+    io.err(`${e.code === 'ENOTDIR' ? `${ru ? 'не папка' : 'not a folder'}: ${dir}` : e.message}\n`);
     return { code: 2 };
   }
   io.out(args.json ? `${JSON.stringify(report, null, 1)}\n` : `${text(report, args.lang)}\n`);

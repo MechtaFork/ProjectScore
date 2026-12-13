@@ -215,14 +215,23 @@ function findMemory(files, names) {
   let best = null;
   for (const f of files) {
     const base = norm(path.basename(f, '.md'));
+    // Совпадение по СЛОВАМ имени файла, а не подстрокой (ревью 30.10, Б13: «hub» в github-...;
+    // Б20: teardown-*.md для TearDownMyMods).
+    const words = path.basename(f, '.md').toLowerCase().split(/[-_\s.]+/).map(norm).filter(Boolean);
     let text;
     try { text = fs.readFileSync(f, 'utf8'); } catch { continue; }
     const fm = frontmatter(text);
+    const descWords = new Set(String(`${fm.name || ''} ${fm.description || ''}`).toLowerCase().split(/[^a-z0-9а-яё]+/));
     let score = 0;
     for (const k of keys) {
-      if (base === `${k}project`) score = Math.max(score, 3);
-      else if (base.includes(k)) score = Math.max(score, 2);
-      else if (norm(`${fm.name || ''} ${fm.description || ''}`).includes(k)) score = Math.max(score, 1);
+      if (base === `${k}project`) { score = Math.max(score, 3); continue; }
+      let s = 0;
+      for (let a = 0; a < words.length && s < 2.5; a++) {
+        for (let b = a + 1; b <= words.length; b++) if (words.slice(a, b).join('') === k) { s = 2.5 + (a === 0 ? 0.3 : 0); break; }
+      }
+      if (!s && words[0] && words[0].length >= 5 && k.startsWith(words[0])) s = 1.5;
+      if (!s && descWords.has(k)) s = 1;
+      score = Math.max(score, s);
     }
     if (score === 0) continue;
     const modified = Date.parse(fm.modified || '') || fs.statSync(f).mtimeMs;

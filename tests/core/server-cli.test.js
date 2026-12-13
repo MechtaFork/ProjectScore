@@ -6,7 +6,7 @@ const assert = require('node:assert');
 const http = require('http');
 const path = require('path');
 const fc = require('fast-check');
-const { start } = require('../../src/server/server');
+const { start, readFileRetry } = require('../../src/server/server');
 const { main, parseArgs } = require('../../src/cli');
 const { scoreProject } = require('../../src/core/report');
 const { QUIET, FIXTURES, tmpDir, rm, writeFiles, treeHash } = require('./helpers');
@@ -45,10 +45,14 @@ test('server: page, scripts and styles are served', async () => {
   assert.strictEqual(page.status, 200);
   assert.match(page.headers['content-type'], /text\/html/);
   assert.match(page.text, /ProjectScore/);
-  for (const f of ['app.js', 'i18n.js', 'app.css', 'themes.css', 'icon.svg']) {
+  for (const f of ['app.js', 'i18n.js', 'app.css', 'themes.css', 'theme.js', 'icon.svg']) {
     const r = await request(port, { url: `/${f}` });
     assert.strictEqual(r.status, 200, f);
   }
+  // шрифт фирменной темы - как шрифт, иначе браузер его не возьмёт (nosniff)
+  const font = await request(port, { url: '/fonts/onest-latin.woff2' });
+  assert.strictEqual(font.status, 200);
+  assert.strictEqual(font.headers['content-type'], 'font/woff2');
   assert.strictEqual((await request(port, { url: '/nope.js' })).status, 404);
   assert.strictEqual((await request(port, { url: '/..%2fpackage.json' })).status, 403);
   assert.strictEqual((await request(port, { url: '/api/nope' })).status, 404);
@@ -149,7 +153,17 @@ test('cli: no arguments, help, missing folder', async () => {
   assert.strictEqual((await main(['--help'], io().io)).code, 0);
   const c = io();
   assert.strictEqual((await main([path.join(root, 'none')], c.io, { PROJECTSCORE_DATA: root })).code, 2);
-  assert.match(c.o.err, /not a folder/);
+  assert.match(c.o.err, /не папка/, 'Russian by default (review 30.10, В9)');
+  const e = io();
+  assert.strictEqual((await main([path.join(root, 'none'), '--lang', 'en'], e.io, { PROJECTSCORE_DATA: root })).code, 2);
+  assert.match(e.o.err, /not a folder/);
+  const u = io();
+  assert.strictEqual((await main(['--text', root], u.io, { PROJECTSCORE_DATA: root })).code, 2, 'an unknown key is not a folder');
+  assert.match(u.o.err, /неизвестный ключ: --text/);
+  assert.match(u.o.err, /--look\] \[--speed\]/);
+  const { render, register } = require('../../src/core/messages');
+  register({ messages: { 'test.dots': { ru: { title: 't', why: 'w', fix: 'Починить: {list}.' }, en: { title: 't', why: 'w', fix: 'Fix: {list}.' } } } });
+  assert.strictEqual(render('test.dots', { list: 'a, b, ...' }).ru.fix, 'Починить: a, b, ...', 'no four dots (В5)');
 });
 
 test('cli: serve starts the server on the given port', async () => {
@@ -247,4 +261,21 @@ test('job queue: one at a time, cancel queued and running, failures kept', async
   assert.strictEqual(q.get(queued.id).status, 'cancelled');
   q.cancel(third.id);
   assert.strictEqual(q.cancel('nope'), false);
+});
+
+// П-030 r2: файл страницы на миг занят (антивирус) - не 404 и не пустая страница, а повтор
+test('static file: busy file is read again; missing file is not retried; busy for good - error, not "not found"', () => {
+  const err = (code) => Object.assign(new Error(code), { code });
+  for (const code of ['EBUSY', 'EPERM', 'EACCES']) {
+    let n = 0;
+    const read = () => { n += 1; if (n < 3) throw err(code); return Buffer.from('ok'); };
+    assert.strictEqual(readFileRetry('x', read).toString(), 'ok', code);
+    assert.strictEqual(n, 3, code);
+  }
+  let n = 0;
+  assert.throws(() => readFileRetry('x', () => { n += 1; throw err('ENOENT'); }), { code: 'ENOENT' });
+  assert.strictEqual(n, 1);
+  n = 0;
+  assert.throws(() => readFileRetry('x', () => { n += 1; throw err('EBUSY'); }), { code: 'EBUSY' });
+  assert.strictEqual(n, 5);
 });

@@ -45,7 +45,7 @@ invisibly and only with a temporary profile, programs with a printer, camera or 
 - A repository link (git clone into a temporary folder) or a ZIP; their tests run only after you confirm.
 - Phone access by button: the server also listens on the home network address, the Windows firewall rule is added
   with administrator rights (Windows asks), the link carries an access key; "Close the port" removes both.
-- Five themes, Russian and English, a narrow window from 360 px.
+- The 10 themes shared with Paint Pro and other MechtaFork programs (MechtaFork dark by default; an old saved theme moves to the closest new one), picked from cards with a mini page in each theme's colours; "Theme effects" switch (snow, frost, scanlines behind the panels); Russian and English, a narrow window from 360 px.
 
 ![Code treemap](docs/screenshots/code-tiles.png)
 
@@ -67,11 +67,11 @@ Data lives in `%LOCALAPPDATA%\ProjectScore` (history, reports, snapshots, the la
 ## Tests
 
 ```
-npm test                 # 229 laws: node:test + fast-check, sample projects, fake apps
+npm test                 # 258 laws: node:test + fast-check, sample projects, fake apps
 npm run test:cov         # branch coverage of all code without windows, threshold 80 %
 npm run test:cov-core    # branch coverage of the core, threshold 90 %
-npm run test:app         # 25 page laws in headless Chromium: 5 themes, 2 languages, 360 px, contrast, overlaps
-npm run mutate           # 164 mutants: every law has to catch its mutant
+npm run test:app         # 25 page laws in headless Chromium: 10 themes, 2 languages, 360/800/900/1280 px, chart labels >= 13 px, contrast, overlaps
+npm run mutate           # 198 mutants: every law has to catch its mutant
 ```
 
 ## License

@@ -51,6 +51,15 @@ test('law: a number after a colon never triggers the plural rule; a placeholder 
   }), { numRuns: 60, seed: 21 });
 });
 
+test('В4: a CONSTANT before the word is not a plural finding (one number, form chosen for it); the next real slot still is', () => {
+  fc.assert(fc.property(fc.constantFrom('строк', 'файлов', 'минут'), fc.constantFrom('{MAX_OUTPUT_LINES}', '${MAX_LINES}', '{LIMIT}', '${ N2 }'), (word, c) => {
+    assert.strictEqual(texts.pluralHit(`показано ${c} ${word}`), null);
+    assert.strictEqual(texts.pluralHit(`${c} ${word} и {n} ${word}`), `{n} ${word}`);
+  }), { numRuns: 40, seed: 4 });
+  for (const s of ['{n} строк', '${count} файлов', '%d минут', '{0} тестов', '{Max} строк', '{max_lines} строк'])
+    assert.ok(texts.pluralHit(s), 'не константа: ' + s);
+});
+
 test('texts: XAML attributes are interface strings; no interface - nothing', () => {
   const d = tmpDir();
   try {

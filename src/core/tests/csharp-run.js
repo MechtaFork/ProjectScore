@@ -8,6 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const { runAsync } = require('../run');
 const common = require('./common');
+const { settle } = require('./notes');
 const csStatic = require('./csharp');
 
 function attr(tag, name) {
@@ -30,7 +31,11 @@ function parseTrx(xml) {
   const total = n('total');
   const failed = n('failed') + n('error') + n('timeout') + n('aborted');
   const passed = n('passed');
-  return { summary: { total, passed, failed, skipped: Math.max(0, total - passed - failed), time: Math.round(tests.reduce((a, t) => a + t.time, 0) * 100) / 100 }, tests };
+  // Время прогона - по Times start/finish (сумма длительностей больше настоящего времени: ревью 30.10, В3).
+  const tm = xml.match(/<Times\b[^>]*>/);
+  const span = tm ? (Date.parse(attr(tm[0], 'finish')) - Date.parse(attr(tm[0], 'start'))) / 1000 : NaN;
+  const time = Number.isFinite(span) && span >= 0 ? span : tests.reduce((a, t) => a + t.time, 0);
+  return { summary: { total, passed, failed, skipped: Math.max(0, total - passed - failed), time: Math.round(time * 100) / 100 }, tests };
 }
 
 // Cobertura (coverlet): по файлам строки и ветви из condition-coverage="50% (1/2)".
@@ -108,7 +113,7 @@ async function analyze(root, opts = {}) {
     const r = await run('dotnet', args, { cwd: copy.dir, env, timeout: opts.timeout || 40 * 60000, signal: opts.signal });
     if (r.error) { result.notes.push('no-dotnet'); return result; }
     if (r.cancelled) { result.notes.push('cancelled'); return result; }
-    if (r.timedOut) result.notes.push('timeout');
+    if (r.timedOut) result.notes.push(`timeout:${Math.round((opts.timeout || 40 * 60000) / 60000)}`);
     const trx = findFiles(out, /\.trx$/i)[0];
     const parsed = trx ? parseTrx(fs.readFileSync(trx, 'utf8')) : { summary: null, tests: [] };
     result.ran = !!parsed.summary;
@@ -126,10 +131,13 @@ async function analyze(root, opts = {}) {
     if (cob.length) {
       const all = [];
       for (const f of cob) for (const x of parseCobertura(fs.readFileSync(f, 'utf8'), copy.dir, read)) if (!all.some((y) => y.file === x.file)) all.push(x);
-      result.files = all;
-      result.coverage = common.coverageSummary(all);
+      // Пустой отчёт (0 классов): coverlet не смог инструментировать сборку (WPF) - заметка, а не тихое «-» (Б4).
+      if (all.length) {
+        result.files = all;
+        result.coverage = common.coverageSummary(all);
+      } else if (result.ran) result.notes.push('coverlet-empty');
     } else if (result.ran) result.notes.push('no-coverage');
-    return result;
+    return settle(result);
   } finally {
     common.removeTmp(copy.base);
   }

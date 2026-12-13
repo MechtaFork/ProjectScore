@@ -48,6 +48,58 @@ async function waitJob(port, id) {
   throw new Error('job timeout');
 }
 
+// ---- ревью 30.10, Б19 (ответ Алексея «1»): «проверено N из M»; мало проверено - не сильная сторона и не в рейтинге ----
+const fmt = require('../../src/core/format');
+const chk = (st) => st.map((x, i) => ({ id: 'c' + i, status: x }));
+test('Б19: checked counts only needed checks (na out); well checked only when more than half done', () => {
+  assert.deepStrictEqual(fmt.checkedOf(chk(['ok', 'skip', 'skip', 'skip', 'skip'])), { done: 1, total: 5 });
+  assert.deepStrictEqual(fmt.checkedOf(chk(['ok', 'fail', 'na', 'na', 'skip'])), { done: 2, total: 3 });
+  assert.deepStrictEqual(fmt.checkedOf([]), { done: 0, total: 0 });
+  const sec = (st) => ({ score: 100, checked: fmt.checkedOf(chk(st)) });
+  assert.strictEqual(fmt.wellChecked(sec(['ok', 'skip', 'skip', 'skip', 'skip'])), false, '1 из 5');
+  assert.strictEqual(fmt.wellChecked(sec(['ok', 'ok', 'skip', 'skip'])), false, 'ровно половина - мало');
+  assert.strictEqual(fmt.wellChecked(sec(['ok', 'ok', 'fail', 'skip', 'skip'])), true, '3 из 5');
+  assert.strictEqual(fmt.wellChecked(sec(['na', 'na'])), false, 'нечего проверять');
+  assert.strictEqual(fmt.wellChecked({ score: 80 }), true, 'старый отчёт без checked - как раньше');
+  assert.strictEqual(fmt.wellChecked({ score: null }), false);
+  assert.strictEqual(fmt.wellChecked(null), null);
+  fc.assert(fc.property(fc.array(fc.constantFrom('ok', 'fail', 'skip', 'na'), { maxLength: 12 }), (st) => {
+    const c = fmt.checkedOf(chk(st));
+    return c.done <= c.total && c.total === st.filter((x) => x !== 'na').length
+      && fmt.wellChecked({ score: 1, checked: c }) === (c.total > 0 && 2 * c.done > c.total);
+  }), { numRuns: 200, seed: 19 });
+  // каждый раздел настоящего отчёта знает, сколько проверено
+  const rep = scoreProject(path.join(FIXTURES, 'version-mismatch'), { ...QUIET });
+  for (const x of rep.sections) assert.ok(x.checked && x.checked.done <= x.checked.total, x.id);
+});
+
+test('Б19: 100 by one check of five is not a strength; a well checked 90 is', () => {
+  const sect = (id, score, st) => ({ id, score, weight: 10, checks: chk(st).map((c) => Object.assign(c, { name: { ru: 'Проверка ' + c.id, en: 'Check ' + c.id } })), findings: [], lost: {}, checked: fmt.checkedOf(chk(st)) });
+  const rep = { sections: [sect('look', 100, ['ok', 'skip', 'skip', 'skip', 'skip']), sect('docs', 90, ['ok', 'ok', 'ok', 'skip'])] };
+  const s = summary.strengths(rep);
+  assert.deepStrictEqual(s.map((x) => x.section), ['docs']);
+});
+
+test('Б19: rating row - weakly checked sections are null and out of its overall; Models get their own column', () => {
+  const sect = (id, weight, score, done, total) => ({ id, weight, score, checks: [], findings: [], lost: {}, checked: { done, total } });
+  const rep = {
+    sections: [sect('tests', 35, 60, 4, 5), sect('look', 10, 100, 1, 5), sect('build', 10, 100, 0, 4), sect('code', 20, 80, 3, 3)],
+    overall: { score: 77, checkedWeight: 75 },
+    extras: { models: { weight: 10, score: 40 } },
+    counts: {},
+  };
+  const r = rating.row({ path: '/p', rel: 'p', name: 'p', title: 'P', group: 'Apps' }, rep);
+  assert.deepStrictEqual(r.sections, { tests: 60, look: null, build: null, code: 80 });
+  assert.deepStrictEqual(r.checked, { tests: [4, 5], look: [1, 5], build: [0, 4], code: [3, 3] });
+  assert.strictEqual(r.models, 40);
+  assert.strictEqual(r.overall, Math.round((60 * 35 + 80 * 20 + 40 * 10) / 65), 'только толком проверенное + модели');
+  assert.strictEqual(r.checkedWeight, 65);
+  assert.strictEqual(r.overallAll, 77, 'общий балл проекта как в его отчёте - рядом');
+  const noModels = rating.row({ path: '/p' }, Object.assign({}, rep, { extras: { models: { weight: 0, score: 40 } } }));
+  assert.strictEqual(noModels.models, null);
+  assert.strictEqual(noModels.overall, Math.round((60 * 35 + 80 * 20) / 55));
+});
+
 test('summary: strengths from high sections, weaknesses from A and B findings, points lost add up', () => {
   const rep = scoreProject(path.join(FIXTURES, 'version-mismatch'), { ...QUIET });
   const s = rep.summary;
@@ -145,6 +197,43 @@ test('rating: every project once, languages, cancel stops; last rating is saved'
     assert.strictEqual(rating.lastRating(settings, true).rows.length, 2);
     assert.strictEqual(rating.lastRating(settings).rows.length, quickRows);
     assert.notStrictEqual(rating.ratingFile(settings, true), rating.ratingFile(settings));
+  } finally { rm(root); rm(data); }
+});
+
+test('rating: branch coverage and mutants go from the deep report (tests section runs) to the rating file; not measured - null, not 0; worst language counts', async () => {
+  const root = tmpDir('ps-rate-cov-');
+  const data = tmpDir('ps-rate-cov-data-');
+  try {
+    const projects = path.join(root, 'Projects');
+    for (const n of ['A', 'B', 'C']) fixtureRepo('good', [], path.join(projects, 'Apps', n));
+    const settings = { ...QUIET, projectsRoot: projects, owners: [], skip: [], dataDir: data };
+    const { slimRun } = require('../../src/core/analyzers/tests');
+    const runsOf = {
+      A: [slimRun({ lang: 'python', ran: true, coverage: { core: { branches: 93.4 }, all: { branches: 85 }, coreFound: true }, mutants: { total: 12, caught: 11 } }),
+        slimRun({ lang: 'js', ran: true, coverage: { core: { branches: 91 }, all: { branches: 79.5 }, coreFound: true } })],
+      B: [slimRun({ lang: 'python', ran: true, mutants: { total: null, caught: 0 } })],
+      C: [],
+    };
+    const full = await rating.rateAll(settings, {
+      full: true, saveHistory: false,
+      score: async (dir) => {
+        const rep = scoreProject(dir, { ...settings, quick: true });
+        const t = rep.sections.find((s) => s.id === 'tests');
+        const runs = runsOf[path.basename(dir)];
+        if (runs.length) t.runs = runs; else delete t.runs;
+        return rep;
+      },
+    });
+    const by = Object.fromEntries(full.rows.map((x) => [x.name, x]));
+    assert.deepStrictEqual(by.A.cover, { core: 91, all: 79.5 }, 'худший язык');
+    assert.deepStrictEqual(by.A.mutants, { total: 12, caught: 11 });
+    assert.strictEqual(by.B.cover, null); assert.strictEqual(by.B.mutants, null, 'итог мутантов не прочитан - не замер');
+    assert.strictEqual(by.C.cover, null); assert.strictEqual(by.C.mutants, null);
+    const saved = JSON.parse(fs.readFileSync(rating.ratingFile(settings, true), 'utf8'));
+    assert.deepStrictEqual(saved.rows.map((x) => [x.name, x.cover, x.mutants]).sort(), [['A', { core: 91, all: 79.5 }, { total: 12, caught: 11 }], ['B', null, null], ['C', null, null]]);
+    assert.ok(saved.rows.every((x) => 'cover' in x && 'mutants' in x), 'поля есть всегда (null), бот отличает «не мерили»');
+    assert.deepStrictEqual(rating.testFacts({ sections: [{ id: 'tests', runs: [slimRun({ coverage: { core: { branches: null }, all: { branches: 70 } } })] }] }).cover, { core: null, all: 70 });
+    assert.deepStrictEqual(rating.testFacts({ sections: [] }), { cover: null, mutants: null });
   } finally { rm(root); rm(data); }
 });
 

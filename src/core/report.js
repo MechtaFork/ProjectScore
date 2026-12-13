@@ -62,6 +62,7 @@ function scoreProject(dir, opts = {}) {
       const ms = sectionResult('models', MODELS_WEIGHT, mdl.checks, mdl.findings);
       mdl.weight = MODELS_WEIGHT;
       mdl.score = ms.score;
+      mdl.lost = ms.lost;
       report.overall = overall(sections, [ms]);
     }
     report.extras.models = mdl;

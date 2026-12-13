@@ -3,6 +3,7 @@
 // снято» по разделам. Всё строится из готового отчёта - без новых проверок.
 
 const { SECTIONS } = require('./sections');
+const { wellChecked } = require('./format');
 const NAMES = {
   tests: { ru: 'Тесты', en: 'Tests' },
   code: { ru: 'Код', en: 'Code' },
@@ -17,7 +18,8 @@ const LEVEL_ORDER = { A: 0, B: 1, V: 2 };
 // Сильная сторона: раздел с высоким баллом - словами, что именно в порядке.
 function strengths(report, max = 5) {
   const out = [];
-  const secs = report.sections.filter((s) => s.score !== null && s.score >= 85)
+  // Только разделы, где сделано больше половины проверок (Б19): 100 по одной проверке из пяти - не сильная сторона.
+  const secs = report.sections.filter((s) => s.score !== null && s.score >= 85 && wellChecked(s))
     .sort((a, b) => b.score * b.weight - a.score * a.weight);
   for (const s of secs) {
     const ok = s.checks.filter((c) => c.status === 'ok').slice(0, 3);
@@ -57,8 +59,11 @@ function weaknesses(report, max = 5) {
 // «За что снято»: по разделам - сколько баллов сняло каждое правило (с потолком на правило).
 function lost(report) {
   const out = [];
-  for (const s of report.sections) {
-    if (s.score === null) continue;
+  // «Модели» с весом - тоже раздел общего балла (ревью 30.10, Б18).
+  const mdl = report.extras && report.extras.models;
+  const weighted = mdl && mdl.weight ? [Object.assign({ id: 'models' }, mdl)] : [];
+  for (const s of [...report.sections, ...weighted]) {
+    if (s.score === null || s.score === undefined) continue;
     const rules = Object.entries(s.lost || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
     if (!rules.length) continue;
     out.push({

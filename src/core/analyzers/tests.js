@@ -13,6 +13,8 @@ const { ctxOf } = require('../context');
 const python = require('../tests/python');
 const js = require('../tests/js');
 const csharp = require('../tests/csharp');
+const common = require('../tests/common');
+const { settle, explain } = require('../tests/notes');
 
 const CORE_GOAL = 90;
 const ALL_GOAL = 80;
@@ -99,7 +101,7 @@ register({
     'env-missing': { ru: 'окружению не хватает пакетов', en: 'the environment misses packages' },
     'static-only': { ru: 'без прогона - только чтение тестов', en: 'without a run - tests only read' },
     'press-run': { ru: 'по кнопке «Прогнать тесты»', en: 'press "Run tests"' },
-    'press-deep': { ru: 'по кнопке (долго)', en: 'by button (slow)' },
+    'press-deep': { ru: 'по кнопке, долго', en: 'by button, slow' },
     'no-coverage-tool': { ru: 'нет инструмента покрытия ({lang})', en: 'no coverage tool ({lang})' },
     'core-not-found': { ru: 'ядро не выделено папкой - считается весь код без окон', en: 'no core folder - all code without windows counts' },
     'mutants-unparsed': { ru: 'скрипт мутантов отработал, но итог не прочитан', en: 'the mutant script ran but its total was not read' },
@@ -125,8 +127,7 @@ function staticFacts(ctx) {
   const cs = csharp.staticScan(files, (f) => ctx.read(f));
   // Lua (моды Teardown): каждый файл <мод>/tests/*.lua - один тест харнесса; *_law - закон.
   const lua = files.filter((f) => /(^|\/)tests\/[^/]+\.lua$/.test(f) && !/(^|\/)selftest\//.test(f));
-  const mutate = MUTATE_FILES.find((f) => files.includes(f))
-    || files.find((f) => /(^|\/)mutate[^/]*\.(py|js|cjs|mjs|ps1)$/i.test(f) && !/node_modules/.test(f)) || null;
+  const mutate = MUTATE_FILES.find((f) => files.includes(f)) || common.mutateScript(files);
   return {
     langs: { python: py, js: jsS, csharp: cs, lua: { count: lua.length } },
     count: py.count + jsS.count + cs.count + lua.length,
@@ -143,7 +144,7 @@ const where = (t) => `${t.file}:${t.line} ${t.name}`;
 function analyze(root, opts = {}) {
   const ctx = ctxOf(root, opts);
   const facts = staticFacts(ctx);
-  const runs = Object.values(opts.testRuns || {}).filter((r) => r && r.found);
+  const runs = Object.values(opts.testRuns || {}).filter((r) => r && r.found).map(settle);
   const checks = [];
   const findings = [];
 
@@ -180,7 +181,7 @@ function analyze(root, opts = {}) {
       // Сборке модов нужна игра: её нет на ПК - это не поломка проекта.
       if (!r.ran && (r.notes || []).includes('game-missing')) continue;
       if (!r.ran) {
-        findings.push(finding('B', 'tests.notRun', { params: { lang: LANG[r.lang], why: (r.notes || []).join(', ') || 'no result' } }));
+        findings.push(finding('B', 'tests.notRun', { params: { lang: LANG[r.lang], why: (r.notes || []).length ? { ru: explain(r.notes, 'ru'), en: explain(r.notes, 'en') } : 'no result' } }));
         continue;
       }
       anyRan = true;

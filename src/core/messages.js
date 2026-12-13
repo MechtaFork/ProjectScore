@@ -134,7 +134,8 @@ function render(rule, params) {
   const out = {};
   for (const lang of ['ru', 'en']) {
     out[lang] = {};
-    for (const k of ['title', 'why', 'fix']) out[lang][k] = fill(m[lang][k], params, lang);
+    // Список, кончающийся «, ...», и точка совета не дают «....» (ревью 30.10, В5).
+    for (const k of ['title', 'why', 'fix']) out[lang][k] = fill(m[lang][k], params, lang).replace(/\.\.\.\./g, '...');
   }
   return out;
 }

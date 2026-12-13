@@ -4,9 +4,10 @@
 
 (function () {
   const I18N = window.PS_I18N;
-  const THEMES = ['glass', 'formal', 'light', 'night', 'warm'];
-  const SWATCH = { glass: 'linear-gradient(135deg, #5b8def, #9d5bef)', formal: '#4a7ab8', light: '#e8ecf3', night: '#08090e', warm: 'linear-gradient(135deg, #d08a3c, #b4562f)' };
-  const THEME_KEY = 'projectscore-theme';
+  // Темы - общий модуль AppTheme (web/theme.js): 10 тем Paint, перенос старого выбора, эффекты (П-030)
+  const AT = window.AppTheme;
+  // над этими блоками снега, инея и развёртки нет никогда: текст и графики читаются
+  const FX_HOLES = ['.panel', '.top', '.theme-menu'];
   const LANG_KEY = 'projectscore-lang';
 
   const state = { lang: 'ru', projects: [], filter: '', report: null, current: null, busy: false, error: null, loading: null, reqId: 0, job: null, runOpts: { look: true, speed: false, flaky: false, probe: false, mutants: false, full: false }, covFile: null, pollMs: 1000,
@@ -44,47 +45,111 @@
   }
 
   // ---------- Тема ----------
-  function currentTheme() {
-    const id = document.documentElement.getAttribute('data-theme') || 'glass';
-    return THEMES.includes(id) ? id : 'glass';
-  }
+  function currentTheme() { return AT.current(document.documentElement); }
 
   function setTheme(id) {
-    const theme = THEMES.includes(id) ? id : 'glass';
-    if (theme === 'glass') document.documentElement.removeAttribute('data-theme');
-    else document.documentElement.setAttribute('data-theme', theme);
-    store(THEME_KEY, theme);
+    const theme = AT.apply(document.documentElement, id, AT.storage());
+    renderThemeBtn();
     renderThemeMenu();
+    refreshFx();
     return theme;
+  }
+
+  let fxFrame = 0;
+  function refreshFx() {
+    if (fxFrame) return;
+    fxFrame = window.requestAnimationFrame(() => { fxFrame = 0; AT.applyFx(document, AT.storage(), FX_HOLES); });
+  }
+
+  // Мини-страница ProjectScore в цветах темы: шапка, список проектов, кольцо оценки и полосы разделов
+  function themePreview(th) {
+    const [bg, text, accent] = th.sw;
+    const box = el('span', 'tprev');
+    box.dataset.style = th.style;
+    box.setAttribute('aria-hidden', 'true');
+    box.style.cssText = `--pb:${bg};--pt:${text};--pa:${accent}`;
+    const bar = el('span', 'tp-bar'); bar.append(el('i'), el('b'));
+    const side = el('span', 'tp-side'); side.append(el('u'), el('u'), el('u'));
+    const main = el('span', 'tp-main');
+    const ring = el('span', 'tp-ring');
+    const rows = el('span', 'tp-rows'); for (const w of [86, 64, 74]) { const r = el('s'); r.style.setProperty('--w', w + '%'); rows.append(r); }
+    main.append(ring, rows);
+    const body = el('span', 'tp-body'); body.append(side, main);
+    box.append(bar, body);
+    return box;
+  }
+
+  function swatch(th) {
+    const sw = el('span', 'tsw');
+    sw.setAttribute('aria-hidden', 'true');
+    sw.style.cssText = `--pb:${th.sw[0]};--pa:${th.sw[2]}`;
+    return sw;
+  }
+
+  function renderThemeBtn() {
+    const btn = $('theme-btn');
+    const th = AT.find(currentTheme());
+    btn.textContent = '';
+    btn.append(swatch(th), el('span', 'v', AT.label(th.id, state.lang).name), el('span', 'chev'));
+    btn.setAttribute('aria-label', `${t('theme.title')}: ${AT.label(th.id, state.lang).name}`);
   }
 
   function renderThemeMenu() {
     const box = $('theme-menu');
     box.textContent = '';
     const active = currentTheme();
-    for (const id of THEMES) {
-      const b = el('button');
+    const head = el('div', 'tm-head');
+    head.append(el('b', null, t('theme.title')), el('span', null, t('theme.hint')));
+    const grid = el('div', 'tgrid');
+    grid.setAttribute('role', 'listbox');
+    grid.setAttribute('aria-label', t('theme.title'));
+    for (const th of AT.THEMES) {
+      const lb = AT.label(th.id, state.lang);
+      const b = el('button', 'tcard');
       b.type = 'button';
-      b.setAttribute('role', 'menuitemradio');
-      b.setAttribute('aria-checked', String(id === active));
-      b.dataset.theme = id;
-      const sw = el('span', 'swatch');
-      sw.style.background = SWATCH[id];
-      b.append(sw, el('span', null, t(`theme.${id}`)));
-      b.addEventListener('click', () => { setTheme(id); closeThemeMenu(); $('theme-btn').focus(); });
-      box.append(b);
+      b.setAttribute('role', 'option');
+      b.setAttribute('aria-selected', String(th.id === active));
+      b.dataset.theme = th.id;
+      b.title = lb.note;
+      const txt = el('span', 'tc-text'); txt.append(el('b', null, lb.name), el('small', null, lb.note));
+      const check = el('span', 'tc-check', '✓'); check.setAttribute('aria-hidden', 'true');
+      b.append(themePreview(th), txt, check);
+      b.addEventListener('click', () => { setTheme(th.id); closeThemeMenu(); $('theme-btn').focus(); });
+      grid.append(b);
     }
+    // стрелки ходят по сетке карточек (в ряду столько, сколько их помещается)
+    grid.addEventListener('keydown', (e) => {
+      const cards = [...grid.querySelectorAll('.tcard')];
+      const i = cards.indexOf(document.activeElement);
+      if (i < 0) return;
+      const cols = Math.max(1, Math.round(grid.clientWidth / cards[0].offsetWidth));
+      const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: cols, ArrowUp: -cols, Home: -i, End: cards.length - 1 - i }[e.key];
+      if (step === undefined) return;
+      e.preventDefault();
+      cards[Math.max(0, Math.min(cards.length - 1, i + step))].focus();
+    });
+    const fx = el('label', 'tm-fx');
+    const cb = el('input');
+    cb.type = 'checkbox';
+    cb.id = 'theme-fx';
+    cb.checked = AT.fxEnabled(AT.storage());
+    cb.addEventListener('change', () => { AT.setFxEnabled(AT.storage(), cb.checked); refreshFx(); });
+    fx.append(cb, el('span', null, t('theme.fx')));
+    box.append(head, grid, fx);
   }
 
   function openThemeMenu() {
     $('theme-menu').hidden = false;
     $('theme-btn').setAttribute('aria-expanded', 'true');
-    const cur = $('theme-menu').querySelector('[aria-checked="true"]');
+    const cur = $('theme-menu').querySelector('.tcard[aria-selected="true"]') || $('theme-menu').querySelector('.tcard');
     if (cur) cur.focus();
+    refreshFx();
   }
   function closeThemeMenu() {
+    if ($('theme-menu').hidden) return;
     $('theme-menu').hidden = true;
     $('theme-btn').setAttribute('aria-expanded', 'false');
+    refreshFx();
   }
 
   // ---------- Язык ----------
@@ -99,6 +164,7 @@
     $('lang').textContent = t('lang.switch');
     $('lang').title = t('lang.title');
     $('lang').setAttribute('aria-label', t('lang.title'));
+    renderThemeBtn();
     renderThemeMenu();
     renderProjects();
     renderForm();
@@ -212,7 +278,7 @@
     box.textContent = '';
     for (const [id, v] of [['tab-project', 'project'], ['tab-rating', 'rating']]) $(id).setAttribute('aria-selected', String(state.view === v));
     $('score-form').hidden = state.view === 'rating';
-    if (state.view === 'rating') { renderRating(box); return; }
+    if (state.view === 'rating') { renderRating(box); window.PSCharts.fit(box); return; }
     const r = state.report;
     if (state.loading) { renderLoading(box); return; }
     if (!r) { if (!state.error) renderWelcome(box); return; }
@@ -222,7 +288,10 @@
     const big = el('div', `big${r.overall.score === null ? ' none' : ''}`, r.overall.score === null ? t('result.notChecked') : r.overall.score);
     big.setAttribute('aria-label', `${t('result.overall')}: ${big.textContent}`);
     const who = el('div', 'who');
-    who.append(el('h2', null, r.project.name), el('div', 'path mono', r.project.path));
+    // Путь переносится после «\» и «/», а не по одной букве (ревью 30.10, В7).
+    const pathEl = el('div', 'path mono');
+    String(r.project.path).split(/(?<=[\\/])/).forEach((part, i) => { if (i) pathEl.append(document.createElement('wbr')); pathEl.append(document.createTextNode(part)); });
+    who.append(el('h2', null, r.project.name), pathEl);
     who.append(el('div', 'weight', `${t('result.overall')}: ${t('result.checked', { w: r.overall.checkedWeight, t: r.overall.totalWeight })}`));
     const chips = el('div', 'chips');
     for (const lv of ['A', 'B', 'V']) {
@@ -238,7 +307,7 @@
     const secs = el('div', 'panel');
     secs.append(el('h2', null, t('result.sections')));
     const ul = el('ul', 'sections');
-    for (const s of r.sections) {
+    for (const s of weightedSections(r)) {
       const li = el('li', 'sec');
       li.dataset.section = s.id;
       const name = el('span', 'name', t(`section.${s.id}`));
@@ -254,6 +323,11 @@
         bar.append(fill);
       }
       li.append(name, val, bar);
+      // Б19: сколько проверок сделано; не больше половины - пометка «мало проверено».
+      if (!none && s.checked && s.checked.total) {
+        const few = s.checked.done * 2 <= s.checked.total;
+        li.append(el('small', `sec-checked${few ? ' few' : ''}`, t(few ? 'result.checkedFew' : 'result.checkedOf', { d: s.checked.done, t: s.checked.total })));
+      }
       if (!none && s.note) li.append(el('small', 'sec-note', s.note[L]));
       ul.append(li);
     }
@@ -272,11 +346,19 @@
       box.append(p);
     }
     for (const x of Object.values(r.extras || {})) {
-      const p = details(`${t(`extra.${x.id}`)} (${t('result.noScore')})`, x, { extra: x.id });
+      const head = x.weight ? `${t(`extra.${x.id}`)}: ${x.score === null || x.score === undefined ? t('result.notChecked') : `${x.score}/100`} (${t('result.weight', { w: x.weight })})` : `${t(`extra.${x.id}`)} (${t('result.noScore')})`;
+      const p = details(head, x, { extra: x.id });
       if (x.id === 'models' && x.tiles && x.tiles.length) p.append(renderModels(x.tiles));
       box.append(p);
     }
     fitTileLabels();
+    window.PSCharts.fit(box);
+  }
+
+  // Разделы общего балла: семь + «Модели», если у проекта они есть и весят (ревью 30.10, Б18).
+  function weightedSections(r) {
+    const m = r.extras && r.extras.models;
+    return m && m.weight ? [...r.sections, { id: 'models', weight: m.weight, score: m.score === undefined ? null : m.score, note: null, checks: m.checks, findings: m.findings }] : r.sections;
   }
 
   // ---------- Модели: плитка на каждую - хорошо / приемлемо / слабо / не замерено ----------
@@ -290,7 +372,8 @@
       c.style.setProperty('--verdict', VERDICT_COLOR[m.verdict]);
       c.dataset.verdict = m.verdict;
       c.append(el('strong', 'model-name', m.model), el('span', `model-verdict v-${m.verdict}`, t(`models.${m.verdict}`)));
-      const facts = [`${num(m.sizeMB)} MB`];
+      // Размер по-русски и без «0 MB» у маленьких файлов (ревью 30.10, В6).
+      const facts = [m.sizeMB < 0.1 ? `< ${num(0.1)} ${t('unit.mb')}` : `${num(m.sizeMB)} ${t('unit.mb')}`];
       if (m.params) facts.push(t('models.params', { n: m.params.toLocaleString(state.lang === 'ru' ? 'ru-RU' : 'en-US') }));
       c.append(el('span', 'model-facts', facts.join(' · ')));
       if (m.metric) c.append(el('span', 'model-metric', t('models.metric', { metric: m.metric, value: num(m.value), ok: m.ok === null ? '-' : num(m.ok), good: m.good === null ? '-' : num(m.good) })));
@@ -306,7 +389,8 @@
   // ---------- Итог: кольцо, лепестки, стороны, «за что снято», тренд, отчёт файлом ----------
   // Ширина линейного графика в единицах SVG под окно: подписи на телефоне не мельчают.
   function lineWidth() {
-    return window.innerWidth < 760 ? 330 : 560;
+    // Ширина графика близка к настоящей: подписи около 13 px и график не растягивается вдвое.
+    return window.innerWidth < 900 ? Math.max(300, Math.min(820, window.innerWidth - 80)) : 560;
   }
 
   function chartBox(title, child, cls) {
@@ -323,7 +407,7 @@
     p.append(el('h2', null, t('ov.title')));
     const grid = el('div', 'ov-grid');
     grid.append(chartBox(t('ov.ring'), C.ring(r.overall.score, `${t('result.overall')}: ${r.overall.score === null ? t('result.notChecked') : r.overall.score}`), 'ov-ring'));
-    const items = r.sections.map((s) => ({ label: t(`section.${s.id}`), short: t(`short.${s.id}`), value: s.score }));
+    const items = weightedSections(r).map((s) => ({ label: t(`section.${s.id}`), short: t(`short.${s.id}`), value: s.score }));
     grid.append(chartBox(t('ov.radar'), C.radar(items, t('ov.radar')), 'ov-radar'));
     p.append(grid);
     const sm = r.summary || { strengths: [], weaknesses: [], lost: [] };
@@ -345,7 +429,12 @@
     }
     const hist = state.history[r.project.path];
     if (hist && hist.length >= 2) {
-      const labels = hist.map((h) => (h.version ? `v${h.version}` : h.date.slice(5, 10)));
+      // Одна версия у всех оценок - подписи датами, а не «v0.1.0 v0.1.0 v0.1.0» (ревью 30.10, В8).
+      const sameVer = new Set(hist.map((h) => h.version || '')).size < hist.length;
+      const day = (h) => { const d = new Date(h.date); return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}`; };
+      const sameDay = new Set(hist.map(day)).size < hist.length;
+      const hm = (h) => { const d = new Date(h.date); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+      const labels = hist.map((h) => (h.version && !sameVer ? `v${h.version}` : sameDay ? hm(h) : day(h)));
       const series = [{ name: t('ov.overall'), points: hist.map((h) => h.overall), color: 'var(--accent)' }];
       const tests = hist.map((h) => (h.tests && h.tests.total !== undefined ? h.tests.total : null));
       const tc = el('div');
@@ -473,10 +562,13 @@
     const valOf = (x) => (state.ratingSection ? x.sections[state.ratingSection] : x.overall);
     // Таблица «проекты x разделы» цветом, сортировка по столбцу.
     // В узком окне все семь разделов не влезают: остаются общий балл и выбранный раздел.
-    const shownSecs = window.innerWidth < 760 ? (state.ratingSection ? [state.ratingSection] : []) : SECS;
-    const cols = [t('rating.project'), t('rating.overall'), ...shownSecs.map((x) => t(`short.${x}`))];
+    const shownSecs = window.innerWidth < 900 ? (state.ratingSection ? [state.ratingSection] : []) : SECS;
+    // «Модели» - своя колонка, если хоть у одного проекта они с весом (ревью 30.10, Б19).
+    const withModels = window.innerWidth >= 900 && !state.ratingSection && rows.some((x) => typeof x.models === 'number');
+    const cols = [t('rating.project'), t('rating.overall'), ...shownSecs.map((x) => t(`short.${x}`)), ...(withModels ? [t('short.models')] : [])];
     if (state.ratingSort.col > cols.length - 1) state.ratingSort = { col: 1, desc: true };
-    const sortKey = (x) => (state.ratingSort.col === 1 ? x.overall : state.ratingSort.col === 0 ? x.title : x.sections[shownSecs[state.ratingSort.col - 2]]);
+    const sortKey = (x) => (state.ratingSort.col === 1 ? x.overall : state.ratingSort.col === 0 ? x.title
+      : state.ratingSort.col - 2 < shownSecs.length ? x.sections[shownSecs[state.ratingSort.col - 2]] : x.models);
     rows = rows.slice().sort((a, b) => {
       const va = sortKey(a);
       const vb = sortKey(b);
@@ -485,7 +577,7 @@
       const nb = vb === null || vb === undefined ? -1 : vb;
       return state.ratingSort.desc ? nb - na : na - nb;
     });
-    const tableRows = rows.map((x) => ({ label: x.title || x.name, cells: [x.overall, ...shownSecs.map((s) => x.sections[s])], onClick: () => { state.view = 'project'; $('path').value = x.path; score(x.path); } }));
+    const tableRows = rows.map((x) => ({ label: x.title || x.name, cells: [x.overall, ...shownSecs.map((s) => x.sections[s]), ...(withModels ? [typeof x.models === 'number' ? x.models : null] : [])], onClick: () => { state.view = 'project'; $('path').value = x.path; score(x.path); } }));
     p.append(chartBox(t('charts.table'), C.table(cols, tableRows, { sorted: state.ratingSort.col, desc: state.ratingSort.desc, onSort: (i) => { state.ratingSort = { col: i, desc: state.ratingSort.col === i ? !state.ratingSort.desc : i !== 0 }; renderResult(); } }), 'table-box'));
     const ranked = rows.filter((x) => valOf(x) !== null && valOf(x) !== undefined).sort((a, b) => valOf(b) - valOf(a));
     p.append(chartBox(t('charts.rating'), C.bars(ranked.map((x) => ({ label: x.title || x.name, value: valOf(x), color: C.scoreColor(valOf(x)) })), { max: 100 }), 'rank-box'));
@@ -603,7 +695,7 @@
     p.dataset.run = '1';
     p.append(el('h2', null, t('run.title')), el('p', 'hint', t('run.hint')));
     const opts = el('div', 'run-opts');
-    for (const k of ['look', 'speed', 'flaky', 'probe', 'mutants', 'full']) {
+    for (const k of ['look', 'speed', 'flaky', 'probe', 'mutants', 'full', 'deps']) {
       const lab = el('label', 'check');
       const box = document.createElement('input');
       box.type = 'checkbox';
@@ -623,6 +715,15 @@
     go.disabled = !!active;
     go.addEventListener('click', () => startRun(false));
     row.append(go);
+    // Б7: тесты не запустились без node_modules - кнопка «поставить зависимости во временной копии и прогнать».
+    const tnotes = ((state.report && state.report.sections.find((x) => x.id === 'tests')) || {}).runs || [];
+    if (!active && !state.runOpts.deps && tnotes.some((x) => (x.notes || []).some((n) => String(n).startsWith('no-node-modules')))) {
+      const dep = el('button', 'btn', t('run.depsGo'));
+      dep.type = 'button';
+      dep.id = 'run-deps';
+      dep.addEventListener('click', () => { state.runOpts.deps = true; startRun(false); });
+      row.append(dep);
+    }
     if (active) {
       const cancel = el('button', 'btn', t('run.cancel'));
       cancel.type = 'button';
@@ -719,7 +820,7 @@
     wrap.append(el('h3', null, t('tiles.title')), el('p', 'hint', t(anyCov ? 'tiles.hintCov' : 'tiles.hint')));
     const box = el('div', 'tiles');
     box.setAttribute('role', 'list');
-    const narrow = window.innerWidth < 760;
+    const narrow = window.innerWidth < 900;
     const W = 100;
     const H = narrow ? 120 : 45;
     const shown = tiles.slice(0, 80);
@@ -858,7 +959,7 @@
   async function init() {
     const savedLang = stored(LANG_KEY);
     state.lang = savedLang === 'en' ? 'en' : 'ru';
-    setTheme(stored(THEME_KEY) || currentTheme());
+    setTheme(currentTheme());   // theme.js уже поставил запомненную (и перенёс старую) - здесь кнопка, карточки, эффекты
     $('lang').addEventListener('click', () => setLang(state.lang === 'ru' ? 'en' : 'ru'));
     $('theme-btn').addEventListener('click', (e) => {
       e.stopPropagation();
@@ -874,6 +975,9 @@
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(() => { if (state.report || state.view === 'rating') renderResult(); }, 150);
     });
+    // окна снега и развёртки над панелями: панели двигаются и меняют размер - дыры следом
+    if (window.ResizeObserver) new ResizeObserver(refreshFx).observe(document.body);
+    window.addEventListener('scroll', refreshFx, { passive: true, capture: true });
     $('filter').addEventListener('input', (e) => { state.filter = e.target.value; renderProjects(); });
     $('score-form').addEventListener('submit', (e) => { e.preventDefault(); score($('path').value); });
     $('tab-project').addEventListener('click', () => showView('project'));
@@ -899,6 +1003,6 @@
     renderProjects();
   }
 
-  window.ProjectScoreApp = { setTheme, setLang, score, state, showView };
+  window.ProjectScoreApp = { setTheme, setLang, score, state, showView, renderResult };
   init();
 }());

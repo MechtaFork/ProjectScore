@@ -8,6 +8,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { spawnSync } = require('child_process');
 
 // Папки, которые в копию не идут: окружения, сборки, кэши. node_modules подключается
 // ссылкой (junction) на оригинал - только для чтения.
@@ -62,7 +63,24 @@ function copyProject(root, opts = {}) {
     bytes += st.size;
   }
   if (opts.linkNodeModules !== false) linkNodeModules(root, dir);
+  if (opts.git !== false) gitShadow(root, dir);
   return { base, dir, files, bytes };
+}
+
+// Копия - тоже git-репо: свой .git/config оригинала (почта автора, remote) и индекс из скопированных
+// файлов. Тесты проектов, которые читают `git ls-files` и `git config` (законы «нет личного»), иначе
+// падали в копии ложно красными (точечный прогон 30.10: MudRunnerMods test_privacy). Оригинал не трогается.
+function gitShadow(root, dir) {
+  const cfg = path.join(root, '.git', 'config');
+  let st;
+  try { st = fs.statSync(path.join(root, '.git')); } catch { return false; }
+  if (!st.isDirectory() || !fs.existsSync(cfg)) return false;
+  const run = (args) => spawnSync('git', args, { cwd: dir, windowsHide: true, timeout: 120000 });
+  if (run(['init', '-q']).status !== 0) return false;
+  fs.copyFileSync(cfg, path.join(dir, '.git', 'config'));
+  run(['config', 'core.hooksPath', path.join(dir, '.git', 'no-hooks')]);
+  run(['add', '-A']);
+  return true;
 }
 
 // node_modules оригинала - ссылкой в копию (папка и вложенные пакеты рабочих областей).
@@ -177,4 +195,27 @@ function parseMutants(text) {
   return null;
 }
 
-module.exports = { filesToCopy, copyProject, removeTmp, linkNodeModules, parseJunit, summarize, classify, coverageSummary, parseMutants, tmpRoot, COPY_SKIP, CORE_DIRS };
+// Тайм-аут прогона: настройка (минуты) или timeout-minutes из CI проекта с запасом в полтора раза
+// (под coverage и пониженным приоритетом тесты идут дольше; ревью 30.10, Б3: AiBoy - 180 мин в CI).
+const DEFAULT_TIMEOUT = 15 * 60000;
+function ciTimeout(files, read, settingMin) {
+  let ci = 0;
+  for (const f of files) {
+    if (!/^\.(gitea|github)\/workflows\/[^/]+\.ya?ml$/i.test(f)) continue;
+    for (const m of String(read(f) || '').matchAll(/^\s*timeout-minutes:\s*(\d+)/gm)) ci = Math.max(ci, Number(m[1]));
+  }
+  const min = Math.max(Number(settingMin) > 0 ? Number(settingMin) : 0, ci ? Math.ceil(ci * 1.5) : 0);
+  return min > 0 ? Math.max(min * 60000, DEFAULT_TIMEOUT) : DEFAULT_TIMEOUT;
+}
+
+// Скрипт мутантов: tools/mutate.py, tools/mutation_check.py, tests/web/compiler-mutate.js ... (ревью 30.10, Б15).
+const MUTATE_RE = /(^|\/)[^/]*(mutate|mutant|mutation)[^/]*\.(py|js|cjs|mjs|ps1)$/i;
+function mutateScript(files, ext = null) {
+  const list = files.filter((f) => MUTATE_RE.test(f) && !/(^|\/)(node_modules|site-packages|\.venv|venv|vendor|fixtures?)\//.test(f)
+    && !/\.(test|spec)\.[cm]?js$|(^|\/)test_[^/]*\.py$|_test\.py$/i.test(f)
+    && (!ext || f.toLowerCase().endsWith(`.${ext}`)));
+  const rank = (f) => (/^tools\//.test(f) ? 0 : /^(tests?|scripts)\//.test(f) ? 1 : 2) * 100 + f.split('/').length;
+  return list.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))[0] || null;
+}
+
+module.exports = { filesToCopy, copyProject, gitShadow, removeTmp, linkNodeModules, parseJunit, summarize, classify, coverageSummary, parseMutants, tmpRoot, ciTimeout, mutateScript, DEFAULT_TIMEOUT, COPY_SKIP, CORE_DIRS };

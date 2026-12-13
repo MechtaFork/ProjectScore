@@ -31,10 +31,11 @@ const exporter = require('../core/export');
 const rating = require('../core/rating');
 const importer = require('../core/importer');
 const lan = require('../core/lan');
+const safepath = require('../core/safepath');
 const pkg = require('../../package.json');
 
 const WEB = path.resolve(__dirname, '..', '..', 'web');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.md': 'text/markdown; charset=utf-8' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.md': 'text/markdown; charset=utf-8', '.woff2': 'font/woff2' };
 const MAX_BODY = 64 * 1024;
 const MAX_ZIP = 300 * 1024 * 1024;
 
@@ -68,12 +69,27 @@ async function readBody(req) {
   return (await readRaw(req, MAX_BODY)).toString('utf8');
 }
 
+// Файл страницы на миг занят (антивирус Windows проверяет только что прочитанный файл - EBUSY/EPERM/EACCES):
+// раньше это был 404, страница грузилась без theme.js и падала (1 раз из 126 в прогоне r2 13.12). Повтор до 5 раз
+// через 20 мс; нет файла - сразу 404, так и не освободился - 503, а не «нет файла».
+const TRANSIENT = new Set(['EBUSY', 'EPERM', 'EACCES', 'EAGAIN', 'EMFILE']);
+function readFileRetry(file, read = fs.readFileSync, tries = 5) {
+  for (let i = 1; ; i++) {
+    try { return read(file); } catch (e) {
+      if (!TRANSIENT.has(e.code) || i >= tries) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+    }
+  }
+}
+
 function serveStatic(res, urlPath) {
   const rel = urlPath === '/' ? 'index.html' : decodeURIComponent(urlPath.slice(1));
   const file = path.resolve(WEB, rel);
   if (!file.startsWith(WEB + path.sep)) return send(res, 403, { error: 'forbidden' });
   let data;
-  try { data = fs.readFileSync(file); } catch { return send(res, 404, { error: 'not found' }); }
+  try { data = readFileRetry(file); } catch (e) {
+    return e.code === 'ENOENT' || e.code === 'EISDIR' ? send(res, 404, { error: 'not found' }) : send(res, 503, { error: 'busy, try again' });
+  }
   return send(res, 200, data, TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream');
 }
 
@@ -114,6 +130,16 @@ function handler(settings, getPort, queue = createQueue(), state = { lan: null }
     if (keepHistory) { try { history.save(rep, settings); } catch { /* история не главное */ } }
     return rep;
   };
+  // Папка, которую сервер знает: оценена в этой сессии, импортирована или есть в списке проектов.
+  // Возвращает её настоящий путь или null.
+  const knownRoot = (p) => {
+    if (!p) return null;
+    const quick = safepath.rootAllowed(p, [...reports.values()].map((r) => r.project.path).concat([...untrusted]));
+    if (quick) return quick;
+    let list = [];
+    try { list = listProjects(settings).map((x) => x.path); } catch { list = []; }
+    return safepath.rootAllowed(p, list);
+  };
   return async (req, res) => {
     const lanHost = state.lan ? state.lan.host : null;
     const hosts = allowedHosts(getPort(), lanHost);
@@ -136,6 +162,7 @@ function handler(settings, getPort, queue = createQueue(), state = { lan: null }
       if (url.pathname === '/api/score') {
         const body = await postJson(req, res, hosts);
         if (!body) return null;
+        if (fromLan && !knownRoot(body.path.trim())) return send(res, 403, { error: 'not a known project' });
         try {
           return send(res, 200, remember(scoreProject(body.path.trim(), Object.assign({}, settings, { quick: !!body.quick }))));
         } catch (e) {
@@ -149,10 +176,11 @@ function handler(settings, getPort, queue = createQueue(), state = { lan: null }
         if (!body) return null;
         const dir = path.resolve(body.path.trim());
         if (!isDir(dir)) return send(res, 404, { error: 'not a folder', path: body.path });
+        if (fromLan && !knownRoot(dir)) return send(res, 403, { error: 'not a known project' });
         // Код по ссылке или из ZIP запускается только после подтверждения кнопкой.
         if (untrusted.has(dir.toLowerCase()) && body.confirm !== true) return send(res, 409, { error: 'confirm required', untrusted: true });
         const p = body.parts && typeof body.parts === 'object' ? body.parts : {};
-        const parts = { tests: p.tests !== false, flaky: !!p.flaky, probe: !!p.probe, mutants: !!p.mutants, full: !!p.full, look: !!p.look, speed: !!p.speed };
+        const parts = { tests: p.tests !== false, flaky: !!p.flaky, probe: !!p.probe, mutants: !!p.mutants, full: !!p.full, look: !!p.look, speed: !!p.speed, deps: !!p.deps };
         const job = queue.add('deep', path.basename(dir), ({ signal, progress }) => deepScore(dir, Object.assign({}, settings, { parts, signal, onProgress: progress })).then(remember));
         return send(res, 202, { id: job.id });
       }
@@ -238,10 +266,17 @@ function handler(settings, getPort, queue = createQueue(), state = { lan: null }
         try { data = fs.readFileSync(file); } catch { return send(res, 404, { error: 'no such shot' }); }
         return send(res, 200, data, 'image/png');
       }
+      // Файл для карты покрытия: корень - только оценённый в этой сессии проект, проект из списка
+      // или временная папка импорта; файл - только внутри него по настоящим путям (ревью 30.10, Б16).
       if (req.method === 'GET' && url.pathname === '/api/source') {
-        const root = path.resolve(String(url.searchParams.get('path') || ''));
-        const file = path.resolve(root, String(url.searchParams.get('file') || ''));
-        if (!isDir(root) || !file.startsWith(root + path.sep)) return send(res, 403, { error: 'outside the project' });
+        const root = knownRoot(String(url.searchParams.get('path') || ''));
+        if (!root) return send(res, 403, { error: 'not a known project' });
+        const rel = String(url.searchParams.get('file') || '');
+        const file = safepath.fileInside(root, rel);
+        if (!file) {
+          const plain = path.resolve(root, rel);
+          return send(res, rel && safepath.within(plain, root) && !fs.existsSync(plain) ? 404 : 403, { error: 'outside the project' });
+        }
         const text = readText(file, 1024 * 1024);
         if (text === null) return send(res, 404, { error: 'no such text file' });
         return send(res, 200, { file: path.relative(root, file).replace(/\\/g, '/'), text });
@@ -292,4 +327,4 @@ function start(settings) {
   });
 }
 
-module.exports = { start, handler, allowedHosts };
+module.exports = { start, handler, allowedHosts, readFileRetry };

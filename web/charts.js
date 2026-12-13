@@ -42,7 +42,7 @@
 
   // 2. Лепестковая диаграмма разделов: items [{ label, value 0..100 | null }].
   function radar(items, label) {
-    const W = 340;
+    const W = 400;
     const H = 300;
     const cx = W / 2;
     const cy = H / 2 + 4;
@@ -167,7 +167,7 @@
     labels.forEach((lb, i) => {
       if (i % step !== 0 && i !== labels.length - 1) return;
       if (i !== labels.length - 1 && labels.length - 1 - i < step) return;
-      s.append(node('text', { x: x(i).toFixed(1), y: H - 10, 'text-anchor': i === 0 ? 'start' : i === labels.length - 1 ? 'end' : 'middle', class: 'lbl' }, lb));
+      s.append(node('text', { x: x(i).toFixed(1), y: H - 10, 'text-anchor': i === 0 ? 'start' : i === labels.length - 1 ? 'end' : 'middle', class: 'lbl x-lbl' }, lb));
     });
     for (const se of series) {
       const pts = se.points.map((v, i) => (v === null || v === undefined ? null : [x(i), y(v)])).filter(Boolean);
@@ -271,5 +271,43 @@
     return out;
   }
 
-  window.PSCharts = { treemap, ring, radar, bars, stacked, heat, line, table, scoreColor };
+  // Подписи SVG - в настоящих пикселях экрана, не меньше 13 px при любой ширине графика
+  // (ревью 30.10, Б17: viewBox масштабировал кегль - 9,5 px при окне 800, 20 px при 1280).
+  // Кегль из CSS пересчитывается в единицы viewBox; подпись, вылезшая за рамку, сдвигается внутрь;
+  // подписи оси, налезшие друг на друга, прореживаются (первая и последняя остаются).
+  function fit(root) {
+    for (const s of (root || document).querySelectorAll('svg.chart')) {
+      const vb = s.viewBox && s.viewBox.baseVal;
+      const w = s.getBoundingClientRect().width;
+      if (!vb || !vb.width || !w) continue;
+      const k = w / vb.width;
+      const texts = [...s.querySelectorAll('text')];
+      for (const t of texts) {
+        if (!t.dataset.px) { t.style.fontSize = ''; t.dataset.px = String(Math.max(13, parseFloat(getComputedStyle(t).fontSize) || 13)); }
+        t.style.fontSize = `${(Number(t.dataset.px) / k).toFixed(2)}px`;
+      }
+      for (const t of texts) {
+        let b;
+        try { b = t.getBBox(); } catch { continue; }
+        let dx = 0;
+        if (b.x < 1) dx = 1 - b.x;
+        else if (b.x + b.width > vb.width - 1) dx = vb.width - 1 - (b.x + b.width);
+        if (dx) t.setAttribute('x', (Number(t.getAttribute('x')) + dx).toFixed(1));
+      }
+      const axis = texts.filter((t) => t.classList.contains('x-lbl'));
+      let prev = null;
+      axis.forEach((t, i) => {
+        t.style.display = '';
+        const b = t.getBBox();
+        if (prev && b.x < prev.b.x + prev.b.width + 4) {
+          if (i !== axis.length - 1) { t.style.display = 'none'; return; }
+          if (prev.i !== 0) prev.t.style.display = 'none';
+          else { t.style.display = 'none'; return; }
+        }
+        prev = { t, b, i };
+      });
+    }
+  }
+
+  window.PSCharts = { treemap, ring, radar, bars, stacked, heat, line, table, scoreColor, fit };
 }());

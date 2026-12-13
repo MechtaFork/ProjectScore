@@ -51,6 +51,15 @@ test('law: every fake key of every service is recognised, its kind named', () =>
   }), RUNS);
 });
 
+test('П-436: AKIA inside a long base64 run (model data) is not an AWS key; a standalone key still is', () => {
+  const key = 'AKIA' + 'Q7XJ2LMNOP3RSTUV';
+  fc.assert(fc.property(fc.stringMatching(/^[A-Za-z0-9+/]{8,40}$/), fc.stringMatching(/^[A-Za-z0-9+/]{8,40}$/), (a, b) => {
+    assert.strictEqual(sec.secretKind(`const MESH = "${a}${key}${b}==";`), null, 'base64 сетки - не ключ');
+  }), { numRuns: 200, seed: 436 });
+  for (const line of [`aws_key = "${key}"`, `AWS_ACCESS_KEY_ID=${key}`, `key: ${key}`, `'${key}'`, key])
+    assert.strictEqual(sec.secretKind(line), 'AWS', line);
+});
+
 test('law: ordinary text and code never look like a secret', () => {
   fc.assert(fc.property(fc.array(fc.constantFrom('const', 'x', '=', 'value', '42', 'return', 'path', 'token', 'secret', 'if', '(', ')', ';', '"text"', 'skip'), { maxLength: 30 }), (words) => {
     const line = words.join(' ');

@@ -42,30 +42,97 @@ function bodyAt(text, start) {
   return text.slice(start);
 }
 
+// Проверка: assert, expect(...), page.waitForFunction (падает по тайм-ауту), expect.poll/soft(...), expectXxx(...) (свои помощники Playwright), t.ok ... (ревью 30.10, Б11).
+const CHECK_RE = /\bassert\b|\bexpect\w*\s*\(|\bexpect\.(poll|soft)\s*\(|\bt\.(ok|is|deepEqual|throws|equal)|\bshould\b|\bfc\.assert\b|\bcheck\w*\(|\bverify\w*\(|throw new Error|\.waitForFunction\(/;
+const HELPER_FILE_RE = /(^|\/)(tests?|spec|e2e|__tests__)\/[^/]*\.[cm]?[jt]s$|(^|\/)[^/]*(helpers?|support|utils?)[^/]*\.[cm]?[jt]s$/i;
+
+// Тело блока { ... } после позиции from (в коде без строк и комментариев).
+function blockAfter(code, from) {
+  const open = code.indexOf('{', from);
+  if (open < 0) return '';
+  let depth = 0;
+  for (let i = open; i < code.length; i++) {
+    if (code[i] === '{') depth++;
+    else if (code[i] === '}') { depth--; if (depth === 0) return code.slice(open, i + 1); }
+  }
+  return code.slice(open);
+}
+
+// Свои функции-помощники, внутри которых есть проверка (SamePixels, Sel, expectInside ...):
+// вызов такого помощника - тоже проверка. Помощник может звать другого помощника.
+function checkingHelpers(codes, declRe, checkRe, bodyOf, nameGroup = 0) {
+  const decls = [];
+  for (const code of codes) {
+    const re = new RegExp(declRe.source, declRe.flags.includes('g') ? declRe.flags : `${declRe.flags}g`);
+    let m;
+    while ((m = re.exec(code)) !== null) {
+      const name = nameGroup ? m[nameGroup] : (m[1] || m[2]);
+      if (name && !/^test/i.test(name)) decls.push({ name, body: bodyOf(code, m) });
+    }
+  }
+  const names = new Set();
+  for (let round = 0; round < 4; round++) {
+    let added = false;
+    for (const d of decls) {
+      if (names.has(d.name)) continue;
+      if (checkRe.test(d.body) || [...names].some((n) => callRe(n).test(d.body))) { names.add(d.name); added = true; }
+    }
+    if (!added) break;
+  }
+  return names;
+}
+
+function callRe(name) {
+  return new RegExp(`(^|[^\\p{L}\\p{N}_$.])${name.replace(/[$]/g, '\\$')}\\s*\\(`, 'u');
+}
+
+function callsHelper(body, helpers) {
+  for (const n of helpers) if (callRe(n).test(body)) return true;
+  return false;
+}
+
+const JS_DECL = /\bfunction\s+([\w$]+)\s*\(|\b(?:const|let|var)\s+([\w$]+)\s*=\s*(?:async\s*)?(?:function\b|\([^)]*\)\s*=>|[\w$]+\s*=>)/g;
+
 function staticScan(files, read) {
+  const { strip } = require('../code/parse');
   const empty = [];
   const skipped = [];
   let laws = false;
   let count = 0;
-  const re = /(^|[^\w.])(test|it)(\.skip|\.only|\.todo)?\s*\(\s*(['"`])((?:(?!\4).){0,200})\4/g;
-  for (const f of testFiles(files)) {
+  const tf = testFiles(files);
+  const masked = new Map();
+  for (const f of new Set([...tf, ...files.filter((f) => HELPER_FILE_RE.test(f) && !SKIP_DIR_RE.test(f))])) {
     const text = read(f);
-    if (text === null) continue;
-    if (/fast-check|\bfc\.assert\b|\bseed\b\s*[:=]/.test(text)) laws = true;
+    if (text !== null && text !== undefined) masked.set(f, { text, code: strip(text, 'js') });
+  }
+  const helpers = checkingHelpers([...masked.values()].map((x) => x.code), JS_DECL, CHECK_RE, (code, m) => {
+    const at = m.index + m[0].length;
+    // Стрелка без скобок: const same = (a, b) => assert.deepEqual(a, b); - тело до конца строки.
+    if (/=>$/.test(m[0]) && !/^\s*\{/.test(code.slice(at))) { const e = code.indexOf('\n', at); return code.slice(at, e < 0 ? code.length : e); }
+    return blockAfter(code, at - 1);
+  });
+  // Вызов test(...) ищется в коде без строк и комментариев: «test.skip('later', ...)» внутри строки - не тест (Б21).
+  const re = /(^|[^\w.])(test|it)(\.skip|\.only|\.todo)?\s*\(\s*(['"`])/g;
+  for (const f of tf) {
+    const x = masked.get(f);
+    if (!x) continue;
+    const { text, code } = x;
+    if (/fast-check|\bfc\.assert\b|\bseed\b\s*[:=]/.test(code) || /require\(\s*['"]fast-check['"]\)|from\s+['"]fast-check['"]/.test(text)) laws = true;
     let m;
     re.lastIndex = 0;
-    while ((m = re.exec(text)) !== null) {
+    while ((m = re.exec(code)) !== null) {
       count++;
+      const q = m[4];
+      const nameStart = m.index + m[0].length;
+      const nameEnd = text.indexOf(q, nameStart);
       const line = text.slice(0, m.index + m[1].length).split('\n').length;
-      const name = m[5];
+      const name = text.slice(nameStart, nameEnd < 0 ? nameStart : Math.min(nameEnd, nameStart + 200));
       if (m[3] === '.skip' || m[3] === '.todo') { skipped.push({ file: f, line, name }); continue; }
-      const body = bodyAt(text, m.index + m[0].length);
-      if (!/\bassert\b|\bexpect\s*\(|\bassert\.|\bt\.(ok|is|deepEqual|throws|equal)|\bshould\b|\bfc\.assert\b|\bcheck\w*\(|\bverify\w*\(|throw new Error/.test(body)) {
-        empty.push({ file: f, line, name });
-      }
+      const body = bodyAt(code, nameEnd < 0 ? nameStart : nameEnd + 1);
+      if (!CHECK_RE.test(body) && !callsHelper(body, helpers)) empty.push({ file: f, line, name });
     }
   }
   return { empty, skipped, laws, count };
 }
 
-module.exports = { staticScan, testFiles, bodyAt, TEST_FILE_RE };
+module.exports = { staticScan, testFiles, bodyAt, checkingHelpers, callsHelper, blockAfter, TEST_FILE_RE, CHECK_RE };

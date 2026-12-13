@@ -9,6 +9,8 @@ const { scoreProject } = require('./report');
 const { listProjects } = require('./projects');
 const { dataDir } = require('./settings');
 const history = require('./history');
+const { overall } = require('./score');
+const { wellChecked } = require('./format');
 
 const LANG_BY_EXT = { '.py': 'Python', '.js': 'JS', '.mjs': 'JS', '.cjs': 'JS', '.ts': 'JS', '.cs': 'C#', '.lua': 'Lua' };
 
@@ -25,14 +27,46 @@ function languages(report) {
   return [...lines].filter(([, n]) => n >= total * 0.1).sort((a, b) => b[1] - a[1]).map(([l]) => l);
 }
 
+// Покрытие ветвей и мутанты из раздела «Тесты» (прогоны deepScore) - для бота n8n (/code, 30.11): cover {core, all} -
+// худший процент среди языков (честно против порогов 90/80), mutants {total, caught} - первый прогон с итогом.
+// Замера не было - null (не 0: «не мерили» и «0 %» - разные вещи).
+function testFacts(report) {
+  const t = (report.sections || []).find((s) => s.id === 'tests') || {};
+  const runs = Array.isArray(t.runs) ? t.runs : [];
+  const cov = runs.filter((r) => r && r.coverage);
+  const worst = (k) => {
+    const v = cov.map((r) => r.coverage[k] && r.coverage[k].branches).filter((x) => typeof x === 'number');
+    return v.length ? Math.min(...v) : null;
+  };
+  const core = worst('core');
+  const all = worst('all');
+  const m = runs.find((r) => r && r.mutants && typeof r.mutants.total === 'number' && typeof r.mutants.caught === 'number');
+  return {
+    cover: core === null && all === null ? null : { core, all },
+    mutants: m ? { total: m.mutants.total, caught: m.mutants.caught } : null,
+  };
+}
+
+// Рейтинг сравнивает только то, что проверено толком (Б19, ответ «1»): раздел, где сделано не больше половины
+// проверок, в строке - null («мало проверено»), и в общий балл рейтинга не идёт. «Модели» с весом - своя колонка.
 function row(p, report) {
+  const tf = testFacts(report);
+  const good = report.sections.filter((s) => wellChecked(s));
+  const mdl = report.extras && report.extras.models;
+  const models = mdl && mdl.weight && typeof mdl.score === 'number' ? mdl.score : null;
+  const ov = overall(good, models === null ? [] : [{ id: 'models', weight: mdl.weight, score: models }]);
   return {
     path: p.path, rel: p.rel, name: p.name, title: p.title, group: p.group,
     langs: languages(report),
-    overall: report.overall.score,
-    checkedWeight: report.overall.checkedWeight,
-    sections: Object.fromEntries(report.sections.map((s) => [s.id, s.score])),
+    overall: ov.score,
+    overallAll: report.overall.score,
+    checkedWeight: ov.checkedWeight,
+    sections: Object.fromEntries(report.sections.map((s) => [s.id, wellChecked(s) ? s.score : null])),
+    checked: Object.fromEntries(report.sections.map((s) => [s.id, s.checked ? [s.checked.done, s.checked.total] : null])),
+    models,
     counts: report.counts,
+    cover: tf.cover,
+    mutants: tf.mutants,
   };
 }
 
@@ -77,4 +111,4 @@ function lastRating(settings = {}, full = false) {
   try { return JSON.parse(fs.readFileSync(ratingFile(settings, full), 'utf8')); } catch { return null; }
 }
 
-module.exports = { rateAll, lastRating, languages, row, ratingFile };
+module.exports = { rateAll, lastRating, languages, row, ratingFile, testFacts };

@@ -7,13 +7,8 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="themes.css">
 <link rel="stylesheet" href="app.css">
-<script>
-  // Тема до первой отрисовки, чтобы не мигала Стеклянная.
-  try {
-    var t = localStorage.getItem('projectscore-theme');
-    if (t && t !== 'glass' && /^(formal|light|night|warm)$/.test(t)) document.documentElement.setAttribute('data-theme', t);
-  } catch (e) { /* приватный режим */ }
-</script>
+<!-- тема ставится сразу, пока грузится <head> (не мигает тема по умолчанию); старый выбор переходит в новую тему -->
+<script src="theme.js" data-key="projectscore-theme"></script>
 </head>
 <body>
 <header class="top">
@@ -28,8 +23,8 @@
   <div class="tools">
     <button class="btn" id="lang" type="button"></button>
     <div class="theme-picker">
-      <button class="btn" id="theme-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="theme-menu" data-i18n="theme.button" data-i18n-title="theme.title"></button>
-      <div class="theme-menu" id="theme-menu" role="menu" hidden></div>
+      <button class="btn" id="theme-btn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="theme-menu" data-i18n-title="theme.title"></button>
+      <div class="theme-menu" id="theme-menu" role="dialog" hidden></div>
     </div>
   </div>
 </header>

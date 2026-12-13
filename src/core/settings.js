@@ -47,6 +47,8 @@ const CHECKERS = {
   memoryRoot: (v) => typeof v === 'string' && v.length > 0,
   network: (v) => typeof v === 'boolean',
   audit: (v) => typeof v === 'boolean',
+  // Тайм-аут прогона тестов одного языка, минуты (иначе - из CI проекта или 15; ревью 30.10, Б3).
+  testTimeoutMin: (v) => Number.isInteger(v) && v >= 1 && v <= 1440,
 };
 
 // Возвращает { settings, file, problem }; problem - почему файл не взят целиком (или null).

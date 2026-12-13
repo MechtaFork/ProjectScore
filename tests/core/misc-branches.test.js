@@ -52,6 +52,88 @@ test('JS run: cancelled and timed out unit runs are said; nothing parsed - outpu
   } finally { rm(d); }
 });
 
+test('В10: no test script but node:test tests (tests/ with its own package.json, stub npm script) - node --test runs there itself', async () => {
+  const d = tmpDir();
+  try {
+    const nt = "const test = require('node:test');\nconst assert = require('assert');\ntest('a', () => { assert.ok(1); });\n";
+    writeFiles(d, {
+      'index.html': '<p>сайт</p>',
+      'tests/package.json': JSON.stringify({ name: 'tests', scripts: { test: 'echo "Error: no test specified" && exit 1' }, dependencies: { jsdom: '1' } }),
+      'tests/data.test.js': nt, 'tests/node_modules/jsdom/package.json': '{}',
+    });
+    const calls = [];
+    const ok = { code: 0, stdout: 'ℹ tests 1\nℹ pass 1\nℹ fail 0\n', stderr: '' };
+    const ctx = makeContext(d);
+    const r = await jr.analyze(d, { files: ctx.files, read: (f) => ctx.read(f), runAsync: async (cmd, args, o) => { calls.push([cmd, o && o.cwd]); return ok; } });
+    assert.ok(r.notes.includes('node-test-direct:tests'), r.notes.join());
+    assert.strictEqual(r.ran, true);
+    assert.strictEqual(r.summary.total, 1);
+    const run = calls.find(([cmd]) => cmd === 'node --test');
+    assert.ok(run, 'запущен сам node --test: ' + JSON.stringify(calls));
+    assert.ok(/[\\/]tests$/.test(run[1]), 'в папке тестов: ' + run[1]);
+    // зависимостей не поставили - честная заметка, а не красный прогон
+    require('fs').rmSync(path.join(d, 'tests', 'node_modules'), { recursive: true, force: true });
+    const c2 = makeContext(d);
+    const r2 = await jr.analyze(d, { files: c2.files, read: (f) => c2.read(f), runAsync: async () => ok });
+    assert.ok(r2.notes.includes('no-node-modules:tests'), r2.notes.join());
+    assert.ok(!r2.ran);
+  } finally { rm(d); }
+  // node:test в корне без package.json - node --test в корне; тесты без node:test - по-прежнему «нет скрипта»
+  const e = tmpDir();
+  try {
+    writeFiles(e, { 'a.test.js': "import test from 'node:test';\ntest('x', () => {});\n" });
+    const ctx = makeContext(e);
+    const calls = [];
+    const r = await jr.analyze(e, { files: ctx.files, read: (f) => ctx.read(f), runAsync: async (cmd, args, o) => { calls.push([cmd, o && o.cwd]); return { code: 0, stdout: 'ℹ tests 1\nℹ pass 1\nℹ fail 0\n', stderr: '' }; } });
+    assert.ok(r.notes.includes('node-test-direct:.'), r.notes.join());
+    writeFiles(e, { 'a.test.js': "test('x', () => {});\n" });
+    const c2 = makeContext(e);
+    assert.deepStrictEqual((await jr.analyze(e, { files: c2.files, read: (f) => c2.read(f) })).notes, ['no-test-script']);
+  } finally { rm(e); }
+});
+
+test('Б7: «install dependencies in a temporary copy» - npm ci without scripts runs in the COPY, the project stays without node_modules', async () => {
+  const fsx = require('fs');
+  const d = tmpDir();
+  try {
+    writeFiles(d, {
+      'package.json': JSON.stringify({ name: 'x', scripts: { test: 'node --test' }, devDependencies: { 'fast-check': '1' } }),
+      'package-lock.json': '{}', 'tests/a.test.js': "const test = require('node:test');\ntest('a', () => {});\n",
+    });
+    const ok = { code: 0, stdout: 'ℹ tests 1\nℹ pass 1\nℹ fail 0\n', stderr: '' };
+    const ctx = makeContext(d);
+    // без кнопки - честная заметка, ничего не ставится и не гоняется
+    const calls0 = [];
+    const r0 = await jr.analyze(d, { files: ctx.files, read: (f) => ctx.read(f), runAsync: async (c) => { calls0.push(c); return ok; } });
+    assert.ok(r0.notes.includes('no-node-modules:.'), r0.notes.join());
+    assert.deepStrictEqual(calls0, []);
+    // с кнопкой - сначала npm ci в копии, потом тесты
+    const calls = [];
+    const r = await jr.analyze(d, { files: ctx.files, read: (f) => ctx.read(f), deep: { deps: true }, runAsync: async (c, a, o) => {
+      calls.push([c, o.cwd]);
+      if (/^npm ci/.test(c)) fsx.mkdirSync(path.join(o.cwd, 'node_modules'), { recursive: true });
+      return ok;
+    } });
+    assert.ok(/^npm ci .*--ignore-scripts/.test(calls[0][0]), calls[0][0]);
+    assert.notStrictEqual(path.resolve(calls[0][1]), path.resolve(d), 'ставится в копии, не в проекте');
+    assert.ok(r.notes.includes('deps-in-copy:.'), r.notes.join());
+    assert.strictEqual(r.ran, true);
+    assert.ok(!fsx.existsSync(path.join(d, 'node_modules')), 'проект не тронут');
+    // без package-lock - npm install, тоже без скриптов; не поставилось - заметка и хвост, тесты не гоняются
+    fsx.rmSync(path.join(d, 'package-lock.json'));
+    const c2 = makeContext(d);
+    const calls2 = [];
+    const r2 = await jr.analyze(d, { files: c2.files, read: (f) => c2.read(f), deep: { deps: true }, runAsync: async (c) => { calls2.push(c); return { code: 1, stdout: '', stderr: 'npm ERR! 404' }; } });
+    assert.ok(/^npm install .*--ignore-scripts/.test(calls2[0]), calls2[0]);
+    assert.strictEqual(calls2.length, 1, 'тесты без зависимостей не гоняются');
+    assert.ok(r2.notes.includes('deps-failed:.'), r2.notes.join());
+    assert.match(r2.output, /404/);
+    // отмена во время установки
+    const r3 = await jr.analyze(d, { files: c2.files, read: (f) => c2.read(f), deep: { deps: true }, runAsync: async () => ({ cancelled: true, stdout: '', stderr: '' }) });
+    assert.deepStrictEqual(r3.notes, ['cancelled']);
+  } finally { rm(d); }
+});
+
 test('health: git commands that fail give "not checked", never a crash or a false finding', () => {
   const health = require('../../src/core/analyzers/health');
   const { git } = require('./helpers');

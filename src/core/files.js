@@ -62,6 +62,23 @@ function gitTags(dir) {
   return out === null ? [] : out.split(/\r?\n/).filter(Boolean);
 }
 
+// Теги самого проекта: тег на коммите, где корневой package.json - ДРУГОЙ пакет (Хаб публикует
+// свои приложения отдельными репо и ставит им теги v1.0.1 ...), - не тег проекта (ревью 30.10, Б22).
+function pkgName(text) {
+  try { const j = JSON.parse(String(text).replace(/^﻿/, '')); return j && typeof j.name === 'string' ? j.name : null; } catch { return null; }
+}
+function ownTags(dir, tags = gitTags(dir)) {
+  let txt = '';
+  try { txt = fs.readFileSync(path.join(dir, 'package.json'), 'utf8'); } catch { txt = ''; }
+  const own = pkgName(txt);
+  if (!own || tags.length > 300) return tags;
+  return tags.filter((t) => {
+    const out = git(dir, ['show', `${t}:package.json`]);
+    const name = out === null ? null : pkgName(out);
+    return !name || name === own;
+  });
+}
+
 // Текст файла: без BOM, строки без концов строк. Двоичный или большой файл - null.
 function readText(file, maxBytes = 4 * 1024 * 1024) {
   let buf;
@@ -80,4 +97,4 @@ function lines(text) {
   return text.split(/\r\n|\n|\r/);
 }
 
-module.exports = { listFiles, gitTags, readText, lines, isGitRepo, git, FIXTURE_RE, VENDOR_RE, SKIP_DIRS };
+module.exports = { listFiles, gitTags, ownTags, readText, lines, isGitRepo, git, FIXTURE_RE, VENDOR_RE, SKIP_DIRS };

@@ -1,122 +1,354 @@
-/* Пять тем как в Paint Pro (paint-pro-electron/paint-pro.html): те же имена и основные цвета.
-   Тема - набор токенов; смена темы - атрибут data-theme на <html> (Стеклянная - без атрибута).
-   Свои токены сверх Paint: --panel-bg (подложка панелей, плотнее стекла Paint - здесь много
-   текста), --muted (второстепенный текст, контраст не ниже 4.5:1), --btn-bg (кнопка с белым
-   текстом, контраст не ниже 4.5:1), --bar-track. Контраст проверяют законы tests/app. */
+/*
+  Темы ProjectScore - те же 10, что в Paint Pro, FormatBox, калькуляторах, Хабе и TokenCalc (выбор Алексея 11.12.2026, П-030).
+  Блок между метками пишет tools/themes/export.mjs репо Paint:
+    node tools/themes/export.mjs projectscore <папка ProjectScore>
+  Руками цвета не править - закон tests/core/themes.test.js сверяет блок с выгрузкой. Свои токены страницы
+  (--muted, --panel-bg, --btn-bg, --bar-track и др.) выводятся из общих в начале app.css, подача ретро-тем - в app.css внизу.
+*/
+/* themes-10:css:begin - пишет tools/themes/export.mjs (репо Paint, ветка themes-10), руками не править */
+@font-face { font-family: 'Onest'; font-style: normal; font-weight: 300 700; font-display: swap; src: url(fonts/onest-cyrillic.woff2) format('woff2'); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: 'Onest'; font-style: normal; font-weight: 300 700; font-display: swap; src: url(fonts/onest-latin.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Unbounded'; font-style: normal; font-weight: 300 800; font-display: swap; src: url(fonts/unbounded-cyrillic.woff2) format('woff2'); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: 'Unbounded'; font-style: normal; font-weight: 300 800; font-display: swap; src: url(fonts/unbounded-latin.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 
-:root {
-  --text: #f4f4f8;
-  --muted: rgba(244, 244, 248, 0.74);
-  --accent: #5b8def;
-  --accent-2: #9d5bef;
-  --btn-bg: #3b5fc4;
-  --btn-bg-hover: #3355b5;
-  --focus: #8fb2ff;
-  --panel-bg: rgba(22, 18, 44, 0.74);
-  --panel-border: rgba(255, 255, 255, 0.16);
-  --field-bg: rgba(8, 6, 20, 0.55);
-  --field-border: rgba(255, 255, 255, 0.24);
-  --row-hover: rgba(255, 255, 255, 0.08);
-  --row-active: rgba(91, 141, 239, 0.28);
-  --bar-track: rgba(255, 255, 255, 0.14);
-  --good: #2dd4a8;
-  --mid: #f2b84b;
-  --bad: #ff6b6b;
-  --shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
-  --app-base: #12101f;
-  --app-bg:
-    radial-gradient(1100px 700px at 12% -10%, rgba(120, 90, 255, 0.55), transparent 60%),
-    radial-gradient(900px 600px at 95% 8%, rgba(255, 100, 180, 0.40), transparent 55%),
-    radial-gradient(800px 800px at 85% 110%, rgba(60, 200, 255, 0.40), transparent 60%),
-    radial-gradient(700px 600px at 5% 105%, rgba(100, 255, 180, 0.30), transparent 60%),
-    linear-gradient(135deg, #0e0c1a 0%, #1a1330 50%, #0c1024 100%);
-  color-scheme: dark;
+/* Изумрудное стекло */
+:root[data-theme="emerald-glass"] {
+  --glass-bg: rgba(255, 255, 255, 0.07);
+  --glass-bg-strong: rgba(255, 255, 255, 0.098);
+  --glass-bg-soft: rgba(255, 255, 255, 0.042);
+  --glass-border: rgba(255, 255, 255, 0.16);
+  --glass-border-strong: rgba(255, 255, 255, 0.288);
+  --glass-highlight: rgba(255, 255, 255, 0.22);
+  --glass-shadow: 0 0.9em 2.4em rgba(0, 0, 0, 0.5);
+  --glass-inset: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --blur: blur(18px) saturate(140%);
+  --blur-strong: blur(27px) saturate(160%);
+  --text: #e9fff6;
+  --text-dim: #b6cac3;
+  --accent: #34d399;
+  --accent-2: #34c3d3;
+  --accent-grad: linear-gradient(135deg, #34d399 0%, #34c3d3 100%);
+  --accent-glow: 0 0 14px rgba(52, 211, 153, 0.35);
+  --accent-text: #020a08;
+  --selection: #206049;
+  --selection-text: #e9fff6;
+  --danger: #f4b2ae;
+  --success: #5ad79f;
+  --app-base: #04140f;
+  --app-bg: radial-gradient(75% 85% at 10% 0%, rgba(16, 185, 129, 0.35), transparent 70%), radial-gradient(75% 85% at 90% 100%, rgba(14, 165, 233, 0.2), transparent 70%), linear-gradient(140deg, #04140f 0%, #04140f 55%, #04140f 100%);
+  --radius: 8px;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Roboto, sans-serif;
+  --ink: 255 255 255;
+  --accent-rgb: 52 211 153;
+  --on-accent: #020a08;
+  --glass-sat: 140%;
+  --menu-bg: #162420;
+  --track: #13221d;
 }
-
-/* «Строгая»: без цветных пятен, приглушённый синий, ровный тёмный фон. */
-:root[data-theme="formal"] {
-  --text: #e6e8ec;
-  --muted: rgba(230, 232, 236, 0.72);
-  --accent: #4a7ab8;
-  --accent-2: #5c7fa6;
-  --btn-bg: #3d6599;
-  --btn-bg-hover: #355a89;
-  --focus: #8db3e6;
-  --panel-bg: rgba(255, 255, 255, 0.05);
-  --panel-border: rgba(255, 255, 255, 0.12);
-  --field-bg: rgba(0, 0, 0, 0.28);
-  --field-border: rgba(255, 255, 255, 0.20);
-  --row-hover: rgba(255, 255, 255, 0.06);
-  --row-active: rgba(74, 122, 184, 0.30);
-  --bar-track: rgba(255, 255, 255, 0.12);
-  --app-base: #1f242e;
-  --app-bg: linear-gradient(160deg, #1b1f27 0%, #232833 55%, #191d25 100%);
+/* Закат */
+:root[data-theme="sunset"] {
+  --glass-bg: rgba(255, 255, 255, 0.07);
+  --glass-bg-strong: rgba(255, 255, 255, 0.098);
+  --glass-bg-soft: rgba(255, 255, 255, 0.042);
+  --glass-border: rgba(255, 255, 255, 0.16);
+  --glass-border-strong: rgba(255, 255, 255, 0.288);
+  --glass-highlight: rgba(255, 255, 255, 0.22);
+  --glass-shadow: 0 0.9em 2.4em rgba(0, 0, 0, 0.5);
+  --glass-inset: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --blur: blur(18px) saturate(140%);
+  --blur-strong: blur(27px) saturate(160%);
+  --text: #fff0f3;
+  --text-dim: #d9cbd0;
+  --accent: #ff7a59;
+  --accent-2: #ffc759;
+  --accent-grad: linear-gradient(135deg, #ff7a59 0%, #ffc759 100%);
+  --accent-glow: 0 0 14px rgba(255, 122, 89, 0.35);
+  --accent-text: #0d0810;
+  --selection: #723f3d;
+  --selection-text: #fff0f3;
+  --danger: #ffbdbf;
+  --success: #90ddb8;
+  --app-base: #1a0f1f;
+  --app-bg: radial-gradient(75% 85% at 10% 100%, rgba(255, 122, 69, 0.4), transparent 70%), radial-gradient(75% 85% at 90% 0%, rgba(255, 61, 139, 0.35), transparent 70%), linear-gradient(140deg, #1a0f1f 0%, #1a0f1f 55%, #1a0f1f 100%);
+  --radius: 8px;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Roboto, sans-serif;
+  --ink: 255 255 255;
+  --accent-rgb: 255 122 89;
+  --on-accent: #0d0810;
+  --glass-sat: 140%;
+  --menu-bg: #2a202f;
+  --track: #281d2c;
 }
-
-/* «Светлая»: тёмный текст на светлом. */
-:root[data-theme="light"] {
-  --text: #1b2030;
-  --muted: rgba(27, 32, 48, 0.76);
-  --accent: #3a6fd8;
-  --accent-2: #7a52d0;
-  --btn-bg: #2f5fc4;
-  --btn-bg-hover: #2752ab;
-  --focus: #2f5fc4;
-  --panel-bg: rgba(255, 255, 255, 0.72);
-  --panel-border: rgba(22, 26, 38, 0.14);
-  --field-bg: #ffffff;
-  --field-border: rgba(22, 26, 38, 0.30);
-  --row-hover: rgba(22, 26, 38, 0.06);
-  --row-active: rgba(58, 111, 216, 0.16);
-  --bar-track: rgba(22, 26, 38, 0.12);
-  --good: #087556;
-  --mid: #b0700a;
-  --bad: #c53030;
-  --shadow: 0 6px 20px rgba(30, 40, 70, 0.14);
-  --app-base: #e8ecf3;
-  --app-bg: linear-gradient(160deg, #eff2f7 0%, #e3e8f0 55%, #dde3ed 100%);
-  color-scheme: light;
+/* Океан */
+:root[data-theme="ocean-glass"] {
+  --glass-bg: rgba(255, 255, 255, 0.07);
+  --glass-bg-strong: rgba(255, 255, 255, 0.098);
+  --glass-bg-soft: rgba(255, 255, 255, 0.042);
+  --glass-border: rgba(255, 255, 255, 0.16);
+  --glass-border-strong: rgba(255, 255, 255, 0.288);
+  --glass-highlight: rgba(255, 255, 255, 0.22);
+  --glass-shadow: 0 0.9em 2.4em rgba(0, 0, 0, 0.5);
+  --glass-inset: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --blur: blur(18px) saturate(140%);
+  --blur-strong: blur(27px) saturate(160%);
+  --text: #e8f7ff;
+  --text-dim: #bac9d1;
+  --accent: #38bdf8;
+  --accent-2: #3863f8;
+  --accent-grad: #38bdf8;
+  --accent-glow: 0 0 14px rgba(56, 189, 248, 0.35);
+  --accent-text: #030b10;
+  --selection: #225974;
+  --selection-text: #e8f7ff;
+  --danger: #f4b1b5;
+  --success: #64d8a7;
+  --app-base: #061520;
+  --app-bg: radial-gradient(75% 85% at 0% 0%, rgba(0, 198, 255, 0.3), transparent 70%), radial-gradient(75% 85% at 100% 100%, rgba(0, 87, 255, 0.35), transparent 70%), linear-gradient(140deg, #061520 0%, #061520 55%, #061520 100%);
+  --radius: 8px;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Roboto, sans-serif;
+  --ink: 255 255 255;
+  --accent-rgb: 56 189 248;
+  --on-accent: #030b10;
+  --glass-sat: 140%;
+  --menu-bg: #172530;
+  --track: #15232d;
 }
-
-/* «Ночная»: почти чёрный фон и приглушённое всё. */
-:root[data-theme="night"] {
-  --text: #dcdde3;
-  --muted: rgba(220, 221, 227, 0.70);
-  --accent: #4668a8;
-  --accent-2: #6a5aa0;
-  --btn-bg: #3d5b96;
-  --btn-bg-hover: #354f84;
-  --focus: #8098cc;
-  --panel-bg: rgba(255, 255, 255, 0.045);
-  --panel-border: rgba(255, 255, 255, 0.10);
-  --field-bg: rgba(0, 0, 0, 0.40);
-  --field-border: rgba(255, 255, 255, 0.18);
-  --row-hover: rgba(255, 255, 255, 0.05);
-  --row-active: rgba(70, 104, 168, 0.30);
-  --bar-track: rgba(255, 255, 255, 0.10);
-  --app-base: #08090e;
-  --app-bg: linear-gradient(160deg, #06070b 0%, #0b0d13 55%, #05060a 100%);
+/* Хлопок */
+:root[data-theme="cotton"] {
+  --glass-bg: #fcfcfc;
+  --glass-bg-strong: rgba(255, 255, 255, 0.75);
+  --glass-bg-soft: #fcfcfc;
+  --glass-border: #d2d2d2;
+  --glass-border-strong: #d2d2d2;
+  --glass-highlight: rgba(255, 255, 255, 0.8);
+  --glass-shadow: 0 0.7em 2em rgba(30, 40, 70, 0.16);
+  --glass-inset: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  --blur: none;
+  --blur-strong: none;
+  --text: #1c1c1c;
+  --text-dim: #6d6d6d;
+  --accent: #2b2b2b;
+  --accent-2: #2b2b2b;
+  --accent-grad: #2b2b2b;
+  --accent-glow: none;
+  --accent-text: #ffffff;
+  --selection: #cecece;
+  --selection-text: #1c1c1c;
+  --danger: #c62f2f;
+  --success: #17804a;
+  --app-base: #f7f7f7;
+  --app-bg: none;
+  --radius: 8px;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Roboto, sans-serif;
+  --ink: 28 28 28;
+  --accent-rgb: 43 43 43;
+  --on-accent: #ffffff;
+  --glass-sat: 100%;
+  --menu-bg: #fcfcfc;
+  --track: #ebebeb;
 }
-
-/* «Тёплая»: тёмная, но не синяя - охра и кофе. */
-:root[data-theme="warm"] {
-  --text: #f5ead9;
-  --muted: rgba(245, 234, 217, 0.74);
-  --accent: #d08a3c;
-  --accent-2: #b4562f;
-  --btn-bg: #9a5418;
-  --btn-bg-hover: #874913;
-  --focus: #f0b46e;
-  --panel-bg: rgba(40, 26, 14, 0.62);
-  --panel-border: rgba(255, 226, 190, 0.16);
-  --field-bg: rgba(20, 12, 6, 0.50);
-  --field-border: rgba(255, 226, 190, 0.26);
-  --row-hover: rgba(255, 236, 210, 0.07);
-  --row-active: rgba(208, 138, 60, 0.28);
-  --bar-track: rgba(255, 236, 210, 0.14);
-  --app-base: #1d1610;
-  --app-bg:
-    radial-gradient(900px 600px at 10% -8%, rgba(190, 110, 40, 0.35), transparent 60%),
-    radial-gradient(800px 560px at 96% 10%, rgba(150, 60, 40, 0.28), transparent 58%),
-    linear-gradient(150deg, #17110b 0%, #241a10 55%, #140f0a 100%);
+/* MechtaFork тёмная - подача brand */
+:root, :root[data-theme="brand-dark"] {
+  --glass-bg: #15252a;
+  --glass-bg-strong: rgba(255, 255, 255, 0.06);
+  --glass-bg-soft: #15252a;
+  --glass-border: #25393f;
+  --glass-border-strong: #25393f;
+  --glass-highlight: rgba(255, 255, 255, 0.22);
+  --glass-shadow: 0 0.9em 2.4em rgba(0, 0, 0, 0.5);
+  --glass-inset: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --blur: none;
+  --blur-strong: none;
+  --text: #e9efe8;
+  --text-dim: #959e9d;
+  --accent: #f2a93b;
+  --accent-2: #5fd3c6;
+  --accent-grad: linear-gradient(135deg, #f2a93b 0%, #5fd3c6 100%);
+  --accent-glow: 0 0 14px rgba(242, 169, 59, 0.35);
+  --accent-text: #1d1406;
+  --selection: #605230;
+  --selection-text: #e9efe8;
+  --danger: #ff6b6b;
+  --success: #3fcf8e;
+  --app-base: #0f1a1c;
+  --app-bg: radial-gradient(60% 70% at 100% 0%, rgba(242, 169, 59, 0.16), transparent 70%), radial-gradient(55% 60% at 0% 100%, rgba(95, 211, 198, 0.12), transparent 70%), linear-gradient(160deg, #0f1a1c, #13211f);
+  --radius: 10px;
+  --font: Onest, "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  --ink: 255 255 255;
+  --accent-rgb: 242 169 59;
+  --on-accent: #1d1406;
+  --glass-sat: 100%;
+  --menu-bg: #15252a;
+  --track: #1d282a;
 }
+/* Зимняя ночь - подача winter */
+:root[data-theme="winter-night"] {
+  --glass-bg: rgba(255, 255, 255, 0.08);
+  --glass-bg-strong: rgba(255, 255, 255, 0.112);
+  --glass-bg-soft: rgba(255, 255, 255, 0.048);
+  --glass-border: rgba(255, 255, 255, 0.16);
+  --glass-border-strong: rgba(255, 255, 255, 0.288);
+  --glass-highlight: rgba(255, 255, 255, 0.22);
+  --glass-shadow: 0 0.9em 2.4em rgba(0, 0, 0, 0.5);
+  --glass-inset: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --blur: blur(24px) saturate(140%);
+  --blur-strong: blur(36px) saturate(160%);
+  --text: #f6fbff;
+  --text-dim: #dce1e6;
+  --accent: #8fdcff;
+  --accent-2: #8fa8ff;
+  --accent-grad: linear-gradient(135deg, #8fdcff 0%, #8fa8ff 100%);
+  --accent-glow: 0 0 14px rgba(143, 220, 255, 0.35);
+  --accent-text: #050b13;
+  --selection: #44667b;
+  --selection-text: #eef7ff;
+  --danger: #f6b7bb;
+  --success: #70daae;
+  --app-base: #0a1626;
+  --app-bg: radial-gradient(75% 85% at 10% 0%, rgba(58, 160, 255, 0.35), transparent 70%), radial-gradient(75% 85% at 90% 100%, rgba(159, 232, 255, 0.22), transparent 70%), radial-gradient(75% 85% at 60% -10%, rgba(184, 166, 255, 0.18), transparent 70%), linear-gradient(140deg, #0a1626 0%, #0a1626 55%, #0a1626 100%);
+  --radius: 10px;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Roboto, sans-serif;
+  --ink: 255 255 255;
+  --accent-rgb: 143 220 255;
+  --on-accent: #050b13;
+  --glass-sat: 140%;
+  --menu-bg: #1e2937;
+  --track: #192433;
+}
+/* OLED-чёрная */
+:root[data-theme="oled"] {
+  --glass-bg: #0b0b0b;
+  --glass-bg-strong: rgba(255, 255, 255, 0.07);
+  --glass-bg-soft: #0b0b0b;
+  --glass-border: #2a2a2a;
+  --glass-border-strong: #2a2a2a;
+  --glass-highlight: rgba(255, 255, 255, 0.22);
+  --glass-shadow: none;
+  --glass-inset: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --blur: none;
+  --blur-strong: none;
+  --text: #f2f2f2;
+  --text-dim: #7f7f7f;
+  --accent: #3d8bff;
+  --accent-2: #4a3dff;
+  --accent-grad: #3d8bff;
+  --accent-glow: none;
+  --accent-text: #000000;
+  --selection: #1c375e;
+  --selection-text: #f2f2f2;
+  --danger: #ff6b6b;
+  --success: #3fcf8e;
+  --app-base: #000000;
+  --app-bg: none;
+  --radius: 8px;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Roboto, sans-serif;
+  --ink: 255 255 255;
+  --accent-rgb: 61 139 255;
+  --on-accent: #000000;
+  --glass-sat: 100%;
+  --menu-bg: #0b0b0b;
+  --track: #0f0f0f;
+}
+/* Терминал: янтарь - подача crt */
+:root[data-theme="term-amber"] {
+  --glass-bg: #1d150b;
+  --glass-bg-strong: rgba(255, 255, 255, 0.07);
+  --glass-bg-soft: #1d150b;
+  --glass-border: #383129;
+  --glass-border-strong: #383129;
+  --glass-highlight: transparent;
+  --glass-shadow: 0 0.9em 2.4em rgba(0, 0, 0, 0.5);
+  --glass-inset: none;
+  --blur: none;
+  --blur-strong: none;
+  --text: #ffb84d;
+  --text-dim: #b78f54;
+  --accent: #ffb000;
+  --accent-2: #d7ff00;
+  --accent-grad: #ffb000;
+  --accent-glow: none;
+  --accent-text: #090500;
+  --selection: #ffb000;
+  --selection-text: #120a00;
+  --danger: #ff6b6b;
+  --success: #3fcf8e;
+  --app-base: #120a00;
+  --app-bg: none;
+  --radius: 0px;
+  --font: "Cascadia Mono", Consolas, "Courier New", monospace;
+  --ink: 255 255 255;
+  --accent-rgb: 255 176 0;
+  --on-accent: #090500;
+  --glass-sat: 100%;
+  --menu-bg: #1d150b;
+  --track: #20190f;
+}
+/* Макинтош 84 - подача mac84 */
+:root[data-theme="mac84"] {
+  --glass-bg: #ffffff;
+  --glass-bg-strong: #ffffff;
+  --glass-bg-soft: #ffffff;
+  --glass-border: #000000;
+  --glass-border-strong: #000000;
+  --glass-highlight: transparent;
+  --glass-shadow: 0.3em 0.3em 0 #000000;
+  --glass-inset: none;
+  --blur: none;
+  --blur-strong: none;
+  --text: #000000;
+  --text-dim: #3a3a3a;
+  --accent: #000000;
+  --accent-2: #000000;
+  --accent-grad: #000000;
+  --accent-glow: none;
+  --accent-text: #ffffff;
+  --selection: #000000;
+  --selection-text: #ffffff;
+  --danger: #9a1010;
+  --success: #1d5e2c;
+  --app-base: #ffffff;
+  --app-bg: none;
+  --radius: 0px;
+  --font: "Lucida Sans Unicode", "Lucida Grande", Tahoma, sans-serif;
+  --ink: 0 0 0;
+  --accent-rgb: 0 0 0;
+  --on-accent: #ffffff;
+  --glass-sat: 100%;
+  --menu-bg: #ffffff;
+  --track: #f2f2f2;
+}
+/* Ретро 95 - подача win95 */
+:root[data-theme="retro95"] {
+  --glass-bg: #c0c0c0;
+  --glass-bg-strong: #ffffff;
+  --glass-bg-soft: #c0c0c0;
+  --glass-border: #808080;
+  --glass-border-strong: #808080;
+  --glass-highlight: transparent;
+  --glass-shadow: 0.3em 0.3em 0 rgba(0, 0, 0, 0.35);
+  --glass-inset: none;
+  --blur: none;
+  --blur-strong: none;
+  --text: #000000;
+  --text-dim: #404040;
+  --accent: #000080;
+  --accent-2: #800000;
+  --accent-grad: #000080;
+  --accent-glow: none;
+  --accent-text: #ffffff;
+  --selection: #000080;
+  --selection-text: #ffffff;
+  --danger: #a00000;
+  --success: #005c00;
+  --app-base: #c0c0c0;
+  --app-bg: none;
+  --radius: 0px;
+  --font: Tahoma, "Microsoft Sans Serif", "MS Sans Serif", sans-serif;
+  --ink: 0 0 0;
+  --accent-rgb: 0 0 128;
+  --on-accent: #ffffff;
+  --glass-sat: 100%;
+  --menu-bg: #c0c0c0;
+  --track: #b6b6b6;
+}
+/* themes-10:css:end */
