@@ -73,6 +73,8 @@ function rm(dir) {
 const QUIET_MEMORY = fs.mkdtempSync(path.join(os.tmpdir(), 'ps-mem-'));
 const QUIET_SHOTS = fs.mkdtempSync(path.join(os.tmpdir(), 'ps-shots-'));
 const QUIET_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'ps-data-'));
+// Пустые папки настроек убираются при выходе: иначе каждый прогон файла тестов оставлял три папки во временной.
+process.on('exit', () => { for (const d of [QUIET_MEMORY, QUIET_SHOTS, QUIET_DATA]) rm(d); });
 const QUIET = Object.freeze({ network: false, audit: false, memoryRoot: QUIET_MEMORY, giteaTokenFile: null, steamDir: null, shotsRoot: QUIET_SHOTS, dataDir: QUIET_DATA });
 
 module.exports = { QUIET, FIXTURES, treeHash, tmpDir, copyDir, git, fixtureRepo, writeFiles, rm };

@@ -49,6 +49,12 @@ test('mutants: deterministic, limited and spread over kinds', () => {
   assert.ok(new Set(few.map((m) => m.desc.replace(/\d+/g, 'N'))).size === 5, 'five different kinds, not five "+1"');
   assert.ok(!all.some((m) => m.line === 1), 'the def line is not mutated');
   assert.deepStrictEqual(spread([{ desc: 'a', line: 1, col: 1 }], 3).length, 1);
+  // Первые по строкам - одни «+ -> -»: без разброса по правилам взялись бы только они.
+  const plus = mutate('def g(a):\n    s = a + 1 + 2 + 3 + 4 + 5\n    return s < 9 or s > 99\n', 'python', 1, 9, 6);
+  assert.strictEqual(plus.length, 6);
+  assert.ok(new Set(plus.map((m) => m.desc.replace(/\d+/g, 'N'))).size >= 5, JSON.stringify(plus.map((m) => m.desc)));
+  assert.ok(plus.some((m) => m.line === 3), 'the line after a run of one kind still gets mutants');
+  assert.ok(plus.every((m, i) => !i || plus[i - 1].line < m.line || (plus[i - 1].line === m.line && plus[i - 1].col <= m.col)), 'in file order');
 });
 
 test('mutants: masks per language (strings, comments, Lua long strings, C# chars and verbatim)', () => {
@@ -85,7 +91,18 @@ test('select: kept tests catch every caught mutant, each adds something, nothing
       assert.strictEqual(d.why === 'catches-nothing', own.length === 0);
       if (d.why === 'duplicate') assert.ok(own.every((k) => byKept.has(k)));
     }
+    // В порядке отбора (сильные первыми) каждый взятый добавляет мутанта, которого не ловят взятые до него.
+    const strength = (k) => k.kills.length;
+    const order = r.kept.slice().sort((a, b) => strength(b) - strength(a) || a.id.localeCompare(b.id));
+    const before = new Set();
+    for (const k of order) {
+      assert.ok(k.kills.some((x) => !before.has(x)), `${k.id} adds nothing new`);
+      k.kills.forEach((x) => before.add(x));
+    }
   }), RUNS);
+  // Два одинаковых теста: остаётся один, второй - дубликат.
+  const twin = sel.select(['a', 'b'], [{ key: 'm', killedBy: ['a', 'b'] }]);
+  assert.deepStrictEqual([twin.kept.map((k) => k.id), twin.dropped], [['a'], [{ id: 'b', why: 'duplicate' }]]);
 });
 
 test('stable and killers: two green runs only; fail, error, hang and broken file count as caught', () => {
@@ -296,6 +313,10 @@ test('end to end, Python: kept tests pass, each catches a mutant, file is the sa
     assert.strictEqual(l.lang, 'python');
     assert.deepStrictEqual(l.kept.map((k) => k.target).sort(), ['core/calc.py: clamp', 'core/calc.py: grade', 'core/calc.py: half', 'core/calc.py: shout']);
     assert.ok(l.kept.every((k) => k.kills.length >= 1));
+    // Длины на границе: строка длиной ровно 4 (число из тела) ловит и `<` -> `<=`, и `4` -> `5`.
+    const shoutLine = PY_FIX['core/calc.py'].split('\n').findIndex((x) => x.includes('len(v) < 4')) + 1;
+    const shoutKills = l.kept.find((k) => k.target === 'core/calc.py: shout').kills.filter((x) => x.line === shoutLine).map((x) => x.desc);
+    assert.ok(shoutKills.includes('< -> <=') && shoutKills.includes('4 -> 5'), JSON.stringify(shoutKills));
     const why = Object.fromEntries(l.dropped.map((d) => [(d.test || d.target).split(/::|: /).pop(), d.why]));
     assert.strictEqual(why.test_same, 'catches-nothing');
     assert.strictEqual(why.save, 'input/output, time or randomness in the body');
@@ -328,6 +349,8 @@ test('end to end, JS: module and page script; a broken file and an impure functi
     assert.deepStrictEqual(l.kept.map((k) => k.target).sort(), ['src/core/calc.js: grade', 'src/core/fmt.mjs: pad', 'src/core/spin.js: inc', 'src/core/sq.js: (module)', 'src/core/util.js: util.half', 'web/game.js: levelFor']);
     assert.ok(l.dropped.some((d) => d.target === 'src/core/spin.js: spin' && d.why === 'hangs or too slow'), JSON.stringify(l.dropped));
     assert.ok(r.files.some((f) => f.path === 'tests/score-gen/src_core_fmt.test.mjs'));
+    const padKills = l.kept.find((k) => k.target === 'src/core/fmt.mjs: pad').kills.filter((x) => x.line === 2).map((x) => x.desc);
+    assert.ok(padKills.includes('< -> <=') && padKills.includes('4 -> 5'), `length at the boundary: ${JSON.stringify(padKills)}`);
     assert.ok(l.dropped.some((d) => /now$/.test(d.target) && /time or randomness/.test(d.why)));
     assert.ok(l.skipped.some((s) => s.file === 'src/core/broken.js'));
     writeFiles(dir, Object.fromEntries(r.files.map((f) => [f.path, f.content])));
