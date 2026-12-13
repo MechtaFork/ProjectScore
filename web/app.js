@@ -10,7 +10,7 @@
   const FX_HOLES = ['.panel', '.top', '.theme-menu'];
   const LANG_KEY = 'projectscore-lang';
 
-  const state = { lang: 'ru', projects: [], filter: '', report: null, current: null, busy: false, error: null, loading: null, reqId: 0, job: null, runOpts: { look: true, speed: false, flaky: false, probe: false, mutants: false, full: false }, covFile: null, pollMs: 1000,
+  const state = { lang: 'ru', projects: [], filter: '', report: null, current: null, busy: false, error: null, loading: null, reqId: 0, job: null, runOpts: { look: true, speed: false, flaky: false, probe: false, mutants: false, full: false }, gen: null, covFile: null, pollMs: 1000,
     view: 'project', history: {}, exported: null, untrusted: new Set(), confirmRun: false, rating: null, ratingJob: null, ratingSort: { col: 1, desc: true }, ratingLang: '', ratingSection: '', lan: null };
   const $ = (id) => document.getElementById(id);
 
@@ -334,6 +334,7 @@
     secs.append(ul);
     box.append(secs);
     box.append(renderRunPanel());
+    box.append(renderGenPanel());
     const covRuns = ((r.sections.find((x) => x.id === 'tests') || {}).runs || []).filter((x) => x.files && x.files.length);
     if (covRuns.length) box.append(renderCoverage(covRuns));
 
@@ -785,6 +786,208 @@
     try { await api(`/api/jobs/${state.job.id}/cancel`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); } catch (e) { /* ответит опрос */ }
   }
 
+  // ---------- Предложенные тесты (П-725): ProjectScore сам пишет тесты, без ИИ ----------
+  const GEN_KW = {
+    python: 'and|as|assert|class|def|elif|else|except|False|for|from|if|import|in|is|None|not|or|pass|raise|return|True|try|while|with|yield',
+    js: 'const|let|var|function|return|if|else|for|of|in|new|try|catch|throw|import|from|export|default|true|false|null|undefined|typeof|async|await',
+    csharp: 'using|namespace|public|private|static|class|void|object|return|try|catch|new|true|false|null|string|int|double|decimal|bool|var',
+    lua: 'local|function|end|if|then|else|elseif|return|for|do|while|in|nil|true|false|and|or|not',
+  };
+  // Подсветка: комментарии, строки, числа, слова языка - кусками через textContent.
+  function highlight(code, lang) {
+    const pre = el('pre', 'gen-code mono');
+    const comment = lang === 'python' ? '#[^\n]*' : lang === 'lua' ? '--[^\n]*' : '//[^\n]*';
+    const re = new RegExp(`(${comment})|("(?:\\\\.|[^"\\\\\n])*"|'(?:\\\\.|[^'\\\\\n])*')|(\\b\\d+(?:\\.\\d+)?\\b)|\\b(${GEN_KW[lang] || GEN_KW.js})\\b`, 'g');
+    let last = 0;
+    let m;
+    while ((m = re.exec(code)) !== null) {
+      if (m.index > last) pre.append(document.createTextNode(code.slice(last, m.index)));
+      pre.append(el('span', m[1] ? 'hl-c' : m[2] ? 'hl-s' : m[3] ? 'hl-n' : 'hl-k', m[0]));
+      last = m.index + m[0].length;
+    }
+    if (last < code.length) pre.append(document.createTextNode(code.slice(last)));
+    return pre;
+  }
+
+  function genStep(step) {
+    const m = String(step || '').match(/^gen\.(\w+)\.(\w+)(?: (\d+)\/(\d+))?$/);
+    if (!m) return t(`step.${step}`);
+    return t('gen.step', { lang: t(`gen.lang.${m[1]}`), stage: t(`gen.stage.${m[2]}`, { i: m[3] || '', n: m[4] || '' }) });
+  }
+
+  // Причины пробников (они пишут по-английски) - для русской страницы.
+  const GEN_WHY_RU = {
+    'input/output, time or randomness in the body': 'ввод-вывод, время или случайность внутри',
+    'writes files, starts programs or uses the network': 'пишет файлы, запускает программы или ходит в сеть',
+    'not deterministic': 'отвечает по-разному на одно и то же',
+    'no plain answers': 'нет ответов, которые можно записать в тест',
+    'no parameters': 'без параметров',
+    'more than 5 parameters': 'больше 5 параметров',
+    'parameter type not found': 'не подобрать вид параметра',
+    'hangs or too slow': 'зависает или слишком долго',
+    'hangs or crashes': 'зависает или падает',
+    'destructured or rest parameters': 'параметры-деструктуризация или ...rest',
+    'returns a promise': 'асинхронная',
+    'no lupa in the project Python': 'в Python проекта нет lupa',
+    'harness failed': 'харнесс не отработал',
+    'load failed': 'файл не загрузился',
+  };
+  const GEN_WHY_RU_RE = [[/^calls the game \((\w+)\)$/, 'вызывает игру ($1)'], [/^import failed: (\w+)$/, 'модуль не импортировался: $1'],
+    [/^line (\d+): (.+) on import$/, 'строка $1: при импорте выполняется код'], [/^load failed: (\w+)$/, 'файл не загрузился: $1'], [/^randomness, os or io$/, 'случайность, os или io']];
+  function genWhy(why) {
+    const dict = I18N[state.lang] || {};
+    const key = `gen.why.${why}`;
+    if (dict[key] !== undefined) return dict[key];
+    if (state.lang !== 'ru') return why;
+    if (GEN_WHY_RU[why]) return GEN_WHY_RU[why];
+    for (const [re, rep] of GEN_WHY_RU_RE) if (re.test(why)) return why.replace(re, rep);
+    return why;
+  }
+
+  function renderGenPanel() {
+    const p = el('div', 'panel gen');
+    p.id = 'gen-panel';
+    p.append(el('h2', null, t('gen.title')), el('p', 'hint', t('gen.hint')));
+    const g = state.gen && state.gen.path === state.current ? state.gen : null;
+    const active = g && (g.status === 'queued' || g.status === 'running');
+    const row = el('div', 'run-row');
+    const go = el('button', 'btn btn-primary', t(g && g.status === 'done' ? 'gen.again' : 'gen.start'));
+    go.type = 'button';
+    go.id = 'gen-start';
+    go.disabled = !!active;
+    go.addEventListener('click', () => startGen(false));
+    row.append(go);
+    if (active) {
+      const cancel = el('button', 'btn', t('run.cancel'));
+      cancel.type = 'button';
+      cancel.id = 'gen-cancel';
+      cancel.addEventListener('click', async () => { try { await api(`/api/jobs/${g.id}/cancel`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); } catch (e) { /* ответит опрос */ } });
+      const last = g.steps.length ? g.steps[g.steps.length - 1].step : 'queued';
+      const st = el('span', 'run-status');
+      st.setAttribute('role', 'status');
+      st.append(el('span', 'spinner'), el('span', null, t('run.step', { step: genStep(last) })));
+      row.append(cancel, st);
+    } else if (g && g.status === 'confirm') {
+      const yes = el('button', 'btn btn-primary', t('run.confirmYes'));
+      yes.type = 'button';
+      yes.addEventListener('click', () => startGen(true));
+      row.append(el('span', 'run-status warn', t('run.confirm')), yes);
+    } else if (g && g.status !== 'done') {
+      row.append(el('span', `run-status ${g.status}`, t(`run.${g.status}`, { msg: g.error || '' })));
+    }
+    p.append(row);
+    if (g && g.status === 'done' && g.result) p.append(renderGenResult(g));
+    return p;
+  }
+
+  function renderGenResult(g) {
+    const r = g.result;
+    const wrap = el('div', 'gen-result');
+    const dropped = r.langs.reduce((a, l) => a + l.dropped.filter((d) => d.test).length, 0);
+    const caught = r.langs.reduce((a, l) => a + l.mutants.caught, 0);
+    const total = r.langs.reduce((a, l) => a + l.mutants.total, 0);
+    const chips = el('div', 'chips gen-sum');
+    chips.append(el('span', 'chip', t('gen.written', { n: r.written })), el('span', 'chip good', t('gen.kept', { n: r.kept })),
+      el('span', 'chip', t('gen.dropped', { n: dropped })), el('span', 'chip', t('gen.mutants', { c: caught, n: total })));
+    wrap.append(chips);
+    if (!r.langs.length) wrap.append(el('p', 'hint', t('gen.noLangs')));
+    for (const l of r.langs) {
+      const line = el('p', 'gen-lang');
+      line.append(el('b', null, `${t(`gen.lang.${l.lang}`)}: `), document.createTextNode(t('gen.langLine', { w: l.written, k: l.kept.length, c: l.mutants.caught, n: l.mutants.total })));
+      for (const n of l.notes || []) line.append(el('span', 'c-note', ` (${genWhy(n)})`));
+      wrap.append(line);
+    }
+    if (r.files.length) {
+      const acts = el('div', 'run-row gen-actions');
+      const a = el('a', 'btn btn-primary', t('gen.patch'));
+      a.id = 'gen-patch';
+      a.href = `/api/gen/patch?job=${encodeURIComponent(g.id)}${KEY ? `&key=${encodeURIComponent(KEY)}` : ''}`;
+      a.setAttribute('download', '');
+      acts.append(a);
+      if (!state.fromLan) {   // ветка пишет в репо проекта - только с самого ПК
+        const b = el('button', 'btn', t('gen.branch'));
+        b.type = 'button';
+        b.id = 'gen-branch';
+        b.disabled = !!g.branch;
+        b.addEventListener('click', () => makeBranch(g));
+        acts.append(b);
+      }
+      if (g.branch) acts.append(el('span', `run-status ${g.branch.ok ? 'done' : 'failed'}`, g.branch.ok ? t('gen.branchOk', { b: g.branch.branch, c: String(g.branch.commit).slice(0, 7) }) : t('gen.branchFail', { e: genWhy(g.branch.error) })));
+      wrap.append(acts);
+      wrap.append(el('h3', null, t('gen.keptTitle')));
+      const ul = el('ul', 'gen-tests');
+      for (const l of r.langs) {
+        for (const k of l.kept) {
+          const li = el('li');
+          li.append(el('span', 'mono', k.target), el('span', 'c-note', ` - ${t('gen.catches', { n: k.kills.length })}`));
+          const sub = el('ul', 'gen-kills');
+          for (const m of k.kills.slice(0, 6)) sub.append(el('li', 'mono', `${m.file}:${m.line}  ${m.desc}`));
+          if (k.kills.length > 6) sub.append(el('li', 'hint', t('gen.more', { n: k.kills.length - 6 })));
+          li.append(sub);
+          ul.append(li);
+        }
+      }
+      wrap.append(ul);
+      for (const f of r.files) {
+        const d = el('details', 'gen-file');
+        d.append(el('summary', 'mono', f.path), highlight(f.content, f.lang));
+        wrap.append(d);
+      }
+    }
+    const all = [];
+    for (const l of r.langs) {
+      for (const d of l.dropped) all.push(`${d.test ? d.test.split('::').pop() : d.target} - ${genWhy(d.why)}`);
+      for (const s of l.skipped || []) all.push(`${s.file} - ${genWhy(s.why)}`);
+    }
+    if (all.length) {
+      const d = el('details', 'gen-dropped');
+      d.append(el('summary', null, t('gen.droppedTitle', { n: all.length })));
+      const ul = el('ul');
+      for (const s of all.slice(0, 300)) ul.append(el('li', null, s));
+      d.append(ul);
+      wrap.append(d);
+    }
+    return wrap;
+  }
+
+  async function startGen(confirm) {
+    const p = state.current;
+    if (!p) return;
+    try {
+      const r = await api('/api/gen', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: p, confirm: confirm === true }) });
+      const data = await r.json();
+      if (r.status === 409) { state.gen = { path: p, status: 'confirm', steps: [] }; renderResult(); return; }
+      if (!r.ok) { state.gen = { path: p, status: 'failed', steps: [], error: data.error || String(r.status) }; renderResult(); return; }
+      state.gen = { id: data.id, path: p, status: 'queued', steps: [] };
+      renderResult();
+      pollGen(data.id);
+    } catch (e) {
+      state.gen = { path: p, status: 'failed', steps: [], error: e.message };
+      renderResult();
+    }
+  }
+
+  async function pollGen(id) {
+    if (!state.gen || state.gen.id !== id) return;
+    let j;
+    try { j = await (await api(`/api/jobs/${id}`)).json(); } catch (e) { j = null; }
+    if (!state.gen || state.gen.id !== id) return;
+    if (j) Object.assign(state.gen, { status: j.status, steps: j.steps || [], error: j.error, result: j.result });
+    renderResult();
+    if (!j || j.status === 'queued' || j.status === 'running') setTimeout(() => pollGen(id), state.pollMs);
+  }
+
+  async function makeBranch(g) {
+    try {
+      const r = await api('/api/gen/branch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ job: g.id }) });
+      g.branch = await r.json();
+      if (!r.ok && !g.branch.error) g.branch = { ok: false, error: String(r.status) };
+    } catch (e) {
+      g.branch = { ok: false, error: e.message };
+    }
+    renderResult();
+  }
+
   // ---------- Снимки вида (раздел «Вид») ----------
   function renderShots(shots) {
     const wrap = el('div', 'shots-wrap');
@@ -991,6 +1194,7 @@
       const st = await (await api('/api/state')).json();
       $('ver').textContent = `v${st.version}`;
       state.lan = st.lan || null;
+      state.fromLan = !!st.fromLan;
       if (st.fromLan) $('phone').hidden = true;
       renderLan();
     } catch (e) { /* сервер ответит позже */ }

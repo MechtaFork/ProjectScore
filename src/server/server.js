@@ -4,6 +4,8 @@
 //   GET  /api/projects         список проектов
 //   POST /api/score            {"path"} -> оценка (сохраняется в историю)
 //   POST /api/deep             {"path", "parts", "confirm"} -> задача: тесты, вид, скорость
+//   POST /api/gen              {"path", "confirm", "langs"} -> задача: ProjectScore сам пишет тесты (П-725)
+//   GET  /api/gen/patch?job=   патч с оставленными тестами; POST /api/gen/branch {"job"} - ветка tests/score-<дата>
 //   GET  /api/jobs[/id]        задачи; POST /api/jobs/<id>/cancel - отмена
 //   GET  /api/history?path=    история оценок проекта
 //   POST /api/rate-all         рейтинг «все мои» задачей ({full: true} - с тестами всех); GET /api/rating[?full=1] - последний
@@ -23,6 +25,8 @@ const path = require('path');
 const { scoreProject } = require('../core/report');
 const { listProjects } = require('../core/projects');
 const { deepScore } = require('../core/deep');
+const gen = require('../core/gen');
+const genPatch = require('../core/gen/patch');
 const { readText } = require('../core/files');
 const { createQueue } = require('./jobs');
 const { dataDir } = require('../core/settings');
@@ -183,6 +187,39 @@ function handler(settings, getPort, queue = createQueue(), state = { lan: null }
         const parts = { tests: p.tests !== false, flaky: !!p.flaky, probe: !!p.probe, mutants: !!p.mutants, full: !!p.full, look: !!p.look, speed: !!p.speed, deps: !!p.deps };
         const job = queue.add('deep', path.basename(dir), ({ signal, progress }) => deepScore(dir, Object.assign({}, settings, { parts, signal, onProgress: progress })).then(remember));
         return send(res, 202, { id: job.id });
+      }
+      // П-725: предложенные тесты - тоже задача; проект только читается, патч и ветка - по кнопке.
+      if (url.pathname === '/api/gen') {
+        const body = await postJson(req, res, hosts);
+        if (!body) return null;
+        const dir = path.resolve(body.path.trim());
+        if (!isDir(dir)) return send(res, 404, { error: 'not a folder', path: body.path });
+        if (fromLan && !knownRoot(dir)) return send(res, 403, { error: 'not a known project' });
+        if (untrusted.has(dir.toLowerCase()) && body.confirm !== true) return send(res, 409, { error: 'confirm required', untrusted: true });
+        const langs = Array.isArray(body.langs) ? body.langs.filter((x) => ['python', 'js', 'lua', 'csharp'].includes(x)) : undefined;
+        const job = queue.add('gen', path.basename(dir), ({ signal, progress }) => gen.generate(dir, Object.assign({}, settings, { langs, signal, onProgress: progress })));
+        return send(res, 202, { id: job.id });
+      }
+      const gm = url.pathname.match(/^\/api\/gen\/(patch|branch)$/);
+      if (gm) {
+        let id = url.searchParams.get('job');
+        if (gm[1] === 'branch') {
+          if (fromLan) return send(res, 403, { error: 'only from this PC' });
+          const body = await postJson(req, res, hosts, false);
+          if (!body) return null;
+          id = body.job;
+        }
+        const job = queue.get(String(id || ''));
+        if (!job || job.kind !== 'gen' || job.status !== 'done' || !job.result) return send(res, 404, { error: 'no such result' });
+        const r = job.result;
+        if (gm[1] === 'patch') {
+          if (req.method !== 'GET') return send(res, 405, { error: 'GET only' });
+          const name = `${String(r.project).replace(/[^\w.-]+/g, '_')}-score-tests.patch`;
+          res.writeHead(200, { 'Content-Type': 'text/x-diff; charset=utf-8', 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+          return res.end(r.patch || '');
+        }
+        if (!r.files.length) return send(res, 409, { error: 'no tests to commit' });
+        return send(res, 200, genPatch.toBranch(r.root, r.files));
       }
       const jm = url.pathname.match(/^\/api\/jobs\/(j\d+)(\/cancel)?$/);
       if (jm) {

@@ -389,3 +389,25 @@ html[data-style="mac84"] .tcard[aria-selected="true"] { background: #000000; col
 html[data-style="mac84"] .tcard[aria-selected="true"] small { color: #ffffff; }
 html[data-style="crt"] .btn:not(.btn-primary) { background: transparent; }
 html[data-style="brand"] .brand h1 { font-family: Unbounded, var(--font); font-weight: 700; letter-spacing: 0; }
+
+/* Предложенные тесты (П-725) */
+.gen-sum { gap: 8px 16px; margin: 10px 0 6px; }
+.gen-sum .chip { color: var(--text); padding: 3px 10px; border: 1px solid var(--panel-border); border-radius: 999px; }
+.gen-sum .chip.good { border-color: var(--good); }
+.gen-lang { margin: 4px 0; overflow-wrap: anywhere; }
+.gen-actions { margin: 12px 0; flex-wrap: wrap; }
+.gen-actions a.btn { text-decoration: none; }
+.gen-tests { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.gen-tests > li { overflow-wrap: anywhere; }
+.gen-kills { margin: 4px 0 0; padding-left: 18px; color: var(--muted); }
+.gen-kills li { font-size: 12.5px; overflow-wrap: anywhere; }
+.gen-file { margin-top: 10px; }
+.gen-file > summary, .gen-dropped > summary { cursor: pointer; padding: 4px 0; overflow-wrap: anywhere; }
+.gen-code { margin: 6px 0 0; padding: 10px 12px; max-height: 420px; overflow: auto; border: 1px solid var(--panel-border); border-radius: 8px;
+  background: var(--bar-track); color: var(--text); white-space: pre; tab-size: 4; line-height: 1.45; }
+.gen-code .hl-c { color: var(--muted); font-style: italic; }
+.gen-code .hl-s { color: var(--good); }
+.gen-code .hl-n { color: var(--mid); }
+.gen-code .hl-k { color: var(--accent); font-weight: 600; }
+.gen-dropped ul { margin: 6px 0 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
+.gen-dropped li { overflow-wrap: anywhere; }
