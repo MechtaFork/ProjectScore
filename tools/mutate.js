@@ -126,7 +126,9 @@ const MUTANTS = [
   { name: 'server: source outside the project served', file: 'src/server/server.js', from: "const root = knownRoot(String(url.searchParams.get('path') || ''));", to: "const root = fs.realpathSync.native(path.resolve(String(url.searchParams.get('path') || '.')));", test: T('safepath') },
   // Тесты JS и C# (этап 4)
   { name: 'js: parent test context leaks into the project run', file: 'src/core/tests/js-run.js', from: '  delete env.NODE_TEST_CONTEXT;\n', to: '', test: T('js-cs-run') },
-  { name: 'js: run without node_modules', file: 'src/core/tests/js-run.js', from: 'if ((p.plan.unit || p.plan.web) && p.deps.length && ', to: 'if (false && ', test: T('js-cs-run') },
+  // образец встречался 2 раза с 8a62a5a (ветка «зависимости в копии») - мутант не запускался; теперь по мутанту на ветку
+  { name: 'js: run without node_modules (copy)', file: 'src/core/tests/js-run.js', from: "      if ((p.plan.unit || p.plan.web) && p.deps.length && !fs.existsSync(path.join(root, p.dir, 'node_modules')) && deep.deps) {", to: '      if (false) {', test: T('js-cs-run') },
+  { name: 'js: run without node_modules', file: 'src/core/tests/js-run.js', from: "      } else if ((p.plan.unit || p.plan.web) && p.deps.length && !fs.existsSync(path.join(root, p.dir, 'node_modules'))) {", to: '      } else if (false) {', test: T('js-cs-run') },
   { name: 'js: Electron tests not marked as never run', file: 'src/core/tests/js-run.js', from: "        result.electron = 'never';\n", to: '', test: T('js-cs-run') },
   { name: 'js: Playwright run without a pointer lock stub', file: 'src/core/tests/js-run.js', from: 'const safe = stubsPointerLock(files, read, p.dir) && headlessConfig(files, read, p.dir);', to: 'const safe = true;', test: T('js-cs-run') },
   { name: 'js: partial line that never ran', file: 'src/core/tests/js-run.js', from: 'if (counts.some((c) => c === 0) && (lineHits.get(line) || 0) > 0) partial.add(line);', to: 'if (counts.some((c) => c === 0)) partial.add(line);', test: T('js-cs-run') },
