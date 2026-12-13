@@ -9,7 +9,8 @@
 const os = require('os');
 const { spawn, spawnSync } = require('child_process');
 
-const BELOW = os.constants.priority.PRIORITY_BELOW_NORMAL;
+// PROJECTSCORE_PRIORITY=idle - ещё ниже (агенты и ночные прогоны: Алексей работает за ПК).
+const BELOW = process.env.PROJECTSCORE_PRIORITY === 'idle' ? os.constants.priority.PRIORITY_LOW : os.constants.priority.PRIORITY_BELOW_NORMAL;
 
 function runSync(cmd, args, opts = {}) {
   const t0 = Date.now();
