@@ -21,6 +21,7 @@ function isEsm(file, text, typeModule) {
 
 // Как грузить: cjs (есть module.exports / exports.x), esm, script (страница без модулей).
 function modeOf(file, text, typeModule) {
+  if (file.endsWith('.cjs')) return 'cjs';
   if (isEsm(file, text, typeModule)) return 'esm';
   if (/\bmodule\.exports\b|\bexports\.\w+\s*=/.test(text)) return 'cjs';
   return 'script';
@@ -81,7 +82,10 @@ async function probeFile(ctx, src) {
 
 function profileEnv(base) {
   const prof = path.join(base, 'profile');
-  return Object.assign({}, process.env, { APPDATA: path.join(prof, 'Roaming'), LOCALAPPDATA: path.join(prof, 'Local'), HOME: prof, USERPROFILE: prof, NODE_OPTIONS: '', PROJECTSCORE_RUN: '1' });
+  const env = Object.assign({}, process.env, { APPDATA: path.join(prof, 'Roaming'), LOCALAPPDATA: path.join(prof, 'Local'), HOME: prof, USERPROFILE: prof, NODE_OPTIONS: '', PROJECTSCORE_RUN: '1' });
+  // Запущены из `node --test`: без этого вложенный прогон пишет не TAP, а служебный поток родителю.
+  delete env.NODE_TEST_CONTEXT;
+  return env;
 }
 
 async function probe(ctx) {
@@ -117,7 +121,7 @@ function render(file, mode, targets, notes = new Map(), version = '') {
   L.push(`// ProjectScore ${version}: tests written without AI from the current answers of the functions of ${file}`);
   L.push('// (characterization). Each test stays only because it catches a deliberate bug (a mutant) in the code.');
   for (const t of targets) { const n = notes.get(testId(t)); if (n) L.push(`//   ${t.name}: ${n}`); }
-  L.push('// If a function was changed on purpose, update its table or delete its test. Run: node --test tests/score-gen');
+  L.push('// If a function was changed on purpose, update its table or delete its test. Run: node --test "tests/score-gen/*.test.*"');
   if (mode === 'esm') {
     L.push("import test from 'node:test';");
     L.push("import assert from 'node:assert';");

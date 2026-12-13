@@ -37,6 +37,9 @@ function parseArgs(argv) {
     else if (a === '--flaky' || a === '--probe' || a === '--mutants' || a === '--full' || a === '--look' || a === '--speed') { out.deep = true; out[a.slice(2)] = true; }
     else if (a === '--lang') out.lang = argv[++i] === 'en' ? 'en' : 'ru';
     else if (a === '--port') out.port = Number(argv[++i]);
+    else if (a === '--write-tests') out.writeTests = true;
+    else if (a === '--langs') out.langs = String(argv[++i] || '').split(',').filter(Boolean);
+    else if (a === '--patch') out.patch = argv[++i];
     else if (a === '--help' || a === '-h') out.help = true;
     // Неизвестный ключ - ошибка, а не «папка --text» (ревью 30.10, В9).
     else if (a.startsWith('--')) out.unknown = a;
@@ -86,7 +89,7 @@ function text(report, lang) {
   return out.join('\n');
 }
 
-const USAGE = 'usage: projectscore <folder> [--json] [--lang en] [--quick] [--deep [--flaky] [--probe] [--mutants] [--full] [--look] [--speed]] | projectscore all [--full] | projectscore serve [--port N] [--open]';
+const USAGE = 'usage: projectscore <folder> [--json] [--lang en] [--quick] [--deep [--flaky] [--probe] [--mutants] [--full] [--look] [--speed]] | projectscore <folder> --write-tests [--langs python,js,lua,csharp] [--patch out.patch] | projectscore all [--full] | projectscore serve [--port N] [--open]';
 
 // io: { out(str), err(str) } - для тестов; serve возвращает сервер.
 async function main(argv, io = { out: (s) => process.stdout.write(s), err: (s) => process.stderr.write(s) }, env = process.env) {
@@ -137,6 +140,30 @@ async function main(argv, io = { out: (s) => process.stdout.write(s), err: (s) =
     return { code: 0, server };
   }
   const dir = path.resolve(args._[0]);
+  // П-725: ProjectScore сам пишет тесты - итог строками, патч файлом по --patch (проект не трогается).
+  if (args.writeTests) {
+    let r;
+    try {
+      if (!require('fs').statSync(dir).isDirectory()) throw Object.assign(new Error(dir), { code: 'ENOTDIR' });
+      r = await require('./core/gen').generate(dir, Object.assign({}, settings, { langs: args.langs, onProgress: (step) => io.err(`... ${step}\n`) }));
+    } catch (e) {
+      io.err(`${e.code === 'ENOENT' || e.code === 'ENOTDIR' ? `${args.lang === 'en' ? 'not a folder' : 'не папка'}: ${dir}` : e.message}\n`);
+      return { code: 2 };
+    }
+    if (args.patch) require('fs').writeFileSync(args.patch, r.patch);
+    if (args.json) io.out(`${JSON.stringify(r, null, 1)}\n`);
+    else {
+      const ru = args.lang !== 'en';
+      for (const l of r.langs) {
+        io.out(ru ? `${l.lang}: написано ${l.written}, оставлено ${l.kept.length}, мутантов поймано ${l.mutants.caught} из ${l.mutants.total}${l.notes.length ? ` (${l.notes.join(', ')})` : ''}\n`
+          : `${l.lang}: ${l.written} written, ${l.kept.length} kept, ${l.mutants.caught} of ${l.mutants.total} mutants caught${l.notes.length ? ` (${l.notes.join(', ')})` : ''}\n`);
+        for (const k of l.kept) io.out(`  ${k.target}: ${k.kills.length} ${ru ? 'мутантов' : 'mutants'}\n`);
+      }
+      if (!r.langs.length) io.out(ru ? 'нет кода, для которого ProjectScore пишет тесты\n' : 'no code ProjectScore writes tests for\n');
+      if (args.patch) io.out(`${ru ? 'патч' : 'patch'}: ${args.patch}\n`);
+    }
+    return { code: 0, gen: r };
+  }
   let report;
   try {
     report = args.deep

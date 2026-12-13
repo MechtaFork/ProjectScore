@@ -28,6 +28,7 @@ function makePatch(files, old = () => null) {
     out.push(`diff --git a/${p} b/${p}`);
     if (before === null || before === undefined) {
       out.push('new file mode 100644');
+      if (!now.length) continue;   // пустой новый файл - только заголовок, как у git
       out.push('--- /dev/null');
       out.push(`+++ b/${p}`);
       out.push(`@@ -0,0 +1,${now.length} @@`);
@@ -35,7 +36,7 @@ function makePatch(files, old = () => null) {
       const was = splitLines(before);
       out.push(`--- a/${p}`);
       out.push(`+++ b/${p}`);
-      out.push(`@@ -1,${was.length} +1,${now.length} @@`);
+      out.push(`@@ -${was.length ? 1 : 0},${was.length} +${now.length ? 1 : 0},${now.length} @@`);
       for (const l of was) out.push(`-${l}`);
       if (before !== '' && !before.endsWith('\n')) out.push('\\ No newline at end of file');
     }
