@@ -1,12 +1,12 @@
 # ProjectScore
 
-**В работе, не выпущено.** Локальная страница: указываешь папку проекта и получаешь подробную оценку - тесты и
+**Версия 0.1.1** ([выпуск](https://github.com/MechtaFork/ProjectScore/releases/latest)). Локальная страница: указываешь папку проекта и получаешь подробную оценку - тесты и
 покрытие по ветвям, мутационная проверка, качество кода, безопасность и личные данные, вид приложения, сборка и
 выпуск, оформление, скорость и память. Сильные и слабые стороны и список находок с файлом и строкой.
 
 [English](README.md)
 
-[![Status](https://img.shields.io/badge/status-in_development-orange)](#) [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Node.js](https://img.shields.io/badge/Node.js-5FA04E?logo=nodedotjs&logoColor=white)](https://nodejs.org/) [![Built with Claude Code](https://img.shields.io/badge/Built_with-Claude_Code-D97757?logo=claude&logoColor=white)](https://claude.com/claude-code)
+[![Status](https://img.shields.io/badge/release-0.1.1-brightgreen)](https://github.com/MechtaFork/ProjectScore/releases/latest) [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Node.js](https://img.shields.io/badge/Node.js-5FA04E?logo=nodedotjs&logoColor=white)](https://nodejs.org/) [![Built with Claude Code](https://img.shields.io/badge/Built_with-Claude_Code-D97757?logo=claude&logoColor=white)](https://claude.com/claude-code)
 
 Код, тесты и документация этого проекта написаны Claude (Anthropic) в Claude Code. Идеи, проверка и решения - Алексей.
 

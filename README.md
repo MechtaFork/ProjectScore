@@ -1,12 +1,12 @@
 # ProjectScore
 
-**In development, not released.** A local web page that takes a project folder and gives it a detailed score:
+**Version 0.1.1** ([release](https://github.com/MechtaFork/ProjectScore/releases/latest)). A local web page that takes a project folder and gives it a detailed score:
 tests and branch coverage, mutation testing, code quality, security and personal data, how the app looks,
 build and release, docs, speed and memory. Strengths, weaknesses and a list of findings with file and line.
 
 [Русская версия](README.ru.md)
 
-[![Status](https://img.shields.io/badge/status-in_development-orange)](#) [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Node.js](https://img.shields.io/badge/Node.js-5FA04E?logo=nodedotjs&logoColor=white)](https://nodejs.org/) [![Built with Claude Code](https://img.shields.io/badge/Built_with-Claude_Code-D97757?logo=claude&logoColor=white)](https://claude.com/claude-code)
+[![Status](https://img.shields.io/badge/release-0.1.1-brightgreen)](https://github.com/MechtaFork/ProjectScore/releases/latest) [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Node.js](https://img.shields.io/badge/Node.js-5FA04E?logo=nodedotjs&logoColor=white)](https://nodejs.org/) [![Built with Claude Code](https://img.shields.io/badge/Built_with-Claude_Code-D97757?logo=claude&logoColor=white)](https://claude.com/claude-code)
 
 Code, tests and docs are written by Claude (Anthropic) in Claude Code. Ideas, testing and decisions - Alexey.
 
