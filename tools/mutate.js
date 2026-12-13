@@ -296,6 +296,11 @@ const MUTANTS = [
   { name: "П-725: unclosed block comment not masked", file: "src/core/gen/mutants.js", from: "      const end = e < 0 ? n : e + 2;", to: "      const end = e < 0 ? i + 2 : e + 2;", test: T('gen-branches') },
   { name: "П-725: patch of an empty file starts at line 1", file: "src/core/gen/patch.js", from: "out.push(`@@ -${was.length ? 1 : 0},${was.length} +", to: "out.push(`@@ -1,${was.length} +", test: T('gen-branches') },
   { name: 'П-725: test helpers leave temp folders', file: 'tests/core/helpers.js', from: "process.on('exit', () => { for (const d of [QUIET_MEMORY, QUIET_SHOTS, QUIET_DATA]) rm(d); });", to: '', test: T('gen-branches') },
+  { name: "П-725: proposed tests: small mutant lines", file: "web/app.css", from: ".gen-kills li { font-size: 13px;", to: ".gen-kills li { font-size: 12.5px;", app: "tests/app/page.spec.js", grep: "proposed tests block cotton 360" },
+  { name: "П-725: proposed tests: pale numbers in the code", file: "web/app.css", from: ".gen-code .hl-n { color: color-mix(in srgb, var(--mid) 45%, var(--text)); }", to: ".gen-code .hl-n { color: var(--mid); }", app: "tests/app/page.spec.js", grep: "proposed tests block cotton 360" },
+  { name: "П-725: proposed tests: code scrolls sideways", file: "web/app.css", from: "white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4;", to: "white-space: pre; tab-size: 4;", app: "tests/app/page.spec.js", grep: "proposed tests block cotton 360" },
+  { name: "П-725: proposed tests: no help", file: "web/app.js", from: "    help.append(ol);\n    p.append(help);\n", to: "    help.append(ol);\n", app: "tests/app/page.spec.js", grep: "proposed tests block cotton 360" },
+  { name: "П-725: proposed tests: long path on every mutant line", file: "web/app.js", from: "m.file === own ? t('gen.line', { n: m.line }) : `${m.file}:${m.line}`", to: "`${m.file}:${m.line}`", app: "tests/app/page.spec.js", grep: "proposed tests block cotton 360" },
 ];
 
 // Тяжёлое - с пониженным приоритетом, дети наследуют.

@@ -1,12 +1,12 @@
 # ProjectScore
 
-**Версия 0.1.1** ([выпуск](https://github.com/MechtaFork/ProjectScore/releases/latest)). Локальная страница: указываешь папку проекта и получаешь подробную оценку - тесты и
+**Версия 0.2.0** ([выпуск](https://github.com/MechtaFork/ProjectScore/releases/latest)). Локальная страница: указываешь папку проекта и получаешь подробную оценку - тесты и
 покрытие по ветвям, мутационная проверка, качество кода, безопасность и личные данные, вид приложения, сборка и
 выпуск, оформление, скорость и память. Сильные и слабые стороны и список находок с файлом и строкой.
 
 [English](README.md)
 
-[![Status](https://img.shields.io/badge/release-0.1.1-brightgreen)](https://github.com/MechtaFork/ProjectScore/releases/latest) [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Node.js](https://img.shields.io/badge/Node.js-5FA04E?logo=nodedotjs&logoColor=white)](https://nodejs.org/) [![Built with Claude Code](https://img.shields.io/badge/Built_with-Claude_Code-D97757?logo=claude&logoColor=white)](https://claude.com/claude-code)
+[![Status](https://img.shields.io/badge/release-0.2.0-brightgreen)](https://github.com/MechtaFork/ProjectScore/releases/latest) [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Node.js](https://img.shields.io/badge/Node.js-5FA04E?logo=nodedotjs&logoColor=white)](https://nodejs.org/) [![Built with Claude Code](https://img.shields.io/badge/Built_with-Claude_Code-D97757?logo=claude&logoColor=white)](https://claude.com/claude-code)
 
 Код, тесты и документация этого проекта написаны Claude (Anthropic) в Claude Code. Идеи, проверка и решения - Алексей.
 
@@ -42,6 +42,11 @@
   разделам, тренд по прошлым оценкам (каждая оценка сохраняется в историю), отчёт файлом (Markdown и HTML).
 - Рейтинг всех проектов: быстрая оценка каждого, таблица «проекты x разделы» цветом с сортировкой, фильтры по
   языку и разделу, рейтинг столбцами и находки А/Б/В по проектам.
+- Предложенные тесты: ProjectScore сам пишет тесты, без ИИ - вызывает чистые функции Python, JavaScript, C# (xUnit)
+  и модов Teardown на граничных и случайных (с зерном) входах, оставляет только тесты, которые дважды проходят на
+  настоящем коде и ловят нарочно сломанный код (мутанта), которого не ловят другие, и показывает, что ловит каждый.
+  Всё во временной копии; тесты - патчем или по кнопке веткой `tests/score-<дата>` с одним коммитом (рабочая папка
+  не трогается). «Как пользоваться» в блоке - команды запуска.
 - Ссылка на репозиторий (git clone во временную папку) или ZIP; их тесты запускаются только после подтверждения.
 - Доступ с телефона по кнопке: сервер слушает ещё адрес ПК в домашней сети, правило брандмауэра Windows ставится с
   правами администратора (Windows спросит), в ссылке ключ доступа; «Закрыть порт» убирает и то, и другое.
@@ -58,6 +63,7 @@ npm install
 node bin/projectscore.js serve --open              # страница на http://127.0.0.1:4777/
 node bin/projectscore.js <папка> --json             # один проект, JSON для агентов
 node bin/projectscore.js <папка> --deep [--look] [--speed] [--flaky] [--probe] [--mutants]
+node bin/projectscore.js <папка> --write-tests [--langs python,js,lua,csharp] [--patch out.patch] [--json]
 ```
 
 Данные - в `%LOCALAPPDATA%\ProjectScore` (история, отчёты, снимки, последний рейтинг, необязательный
@@ -67,11 +73,11 @@ node bin/projectscore.js <папка> --deep [--look] [--speed] [--flaky] [--pro
 ## Тесты
 
 ```
-npm test                 # 258 законов: node:test + fast-check, проекты-образцы, поддельные программы
+npm test                 # 312 законов: node:test + fast-check, проекты-образцы, поддельные программы
 npm run test:cov         # покрытие по ветвям всего кода без окон, порог 80 %
 npm run test:cov-core    # покрытие ядра по ветвям, порог 90 %
-npm run test:app         # 25 законов страницы в headless Chromium: 10 тем, 2 языка, 360/800/900/1280 px, подписи графиков >= 13 px, контраст, наложения
-npm run mutate           # 198 мутантов: каждый закон ловит свой
+npm run test:app         # 62 закона страницы в headless Chromium: 10 тем, 2 языка, 360/800/900/1280 px, подписи графиков >= 13 px, контраст, наложения
+npm run mutate           # 265 мутантов: каждый закон ловит свой
 ```
 
 ## Лицензия

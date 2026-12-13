@@ -848,6 +848,18 @@
     const p = el('div', 'panel gen');
     p.id = 'gen-panel';
     p.append(el('h2', null, t('gen.title')), el('p', 'hint', t('gen.hint')));
+    // Как пользоваться: шаги, где команды запуска - в `...` (показываются кодом).
+    const help = el('details', 'gen-help');
+    help.id = 'gen-help';
+    help.append(el('summary', null, t('gen.help.title')));
+    const ol = el('ol');
+    for (let i = 1; i <= 5; i++) {
+      const li = el('li');
+      String(t(`gen.help.${i}`)).split('`').forEach((part, j) => { if (part) li.append(j % 2 ? el('code', null, part) : document.createTextNode(part)); });
+      ol.append(li);
+    }
+    help.append(ol);
+    p.append(help);
     const g = state.gen && state.gen.path === state.current ? state.gen : null;
     const active = g && (g.status === 'queued' || g.status === 'running');
     const row = el('div', 'run-row');
@@ -921,7 +933,13 @@
           const li = el('li');
           li.append(el('span', 'mono', k.target), el('span', 'c-note', ` - ${t('gen.catches', { n: k.kills.length })}`));
           const sub = el('ul', 'gen-kills');
-          for (const m of k.kills.slice(0, 6)) sub.append(el('li', 'mono', `${m.file}:${m.line}  ${m.desc}`));
+          // Мутант в файле самой функции - только «строка N»: длинный путь не повторяется шесть раз (с телефона).
+          const own = k.target.split(': ')[0];
+          for (const m of k.kills.slice(0, 6)) {
+            const li2 = el('li', 'mono');
+            li2.append(el('span', null, m.file === own ? t('gen.line', { n: m.line }) : `${m.file}:${m.line}`), document.createTextNode(' '), el('span', 'gen-desc', m.desc));
+            sub.append(li2);
+          }
           if (k.kills.length > 6) sub.append(el('li', 'hint', t('gen.more', { n: k.kills.length - 6 })));
           li.append(sub);
           ul.append(li);

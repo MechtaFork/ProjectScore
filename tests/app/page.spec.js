@@ -591,3 +591,57 @@ test('code from a ZIP: tests run only after "Yes, run"; phone access shows the l
   await page.setViewportSize({ width: 360, height: 740 });
   expect(await lookProblems(page)).toEqual([]);
 });
+
+// П-725: блок «Предложенные тесты» заполненным - справка, что ловит каждый, код, отсеянные - читается во всех
+// 10 темах на 360 и 1280 px, по-русски и по-английски, без прокрутки вбок (код переносится, а не уезжает).
+const GEN_LONG = 'src/core/a_module_with_a_rather_long_name_for_a_phone_screen.py';
+const GEN_JOB = {
+  id: 'j725', status: 'done', steps: [{ step: 'gen.python.final' }],
+  result: {
+    project: 'GoodApp', written: 9, kept: 2, patch: 'diff --git a/x b/x\n',
+    langs: [{
+      lang: 'python', written: 9, notes: [], mutants: { total: 12, caught: 10 },
+      kept: [
+        { id: 'tests/test_score_gen_core.py::TestScoreGenCore::test_clamp', file: 'tests/test_score_gen_core.py', target: `${GEN_LONG}: clamp`, cases: 14,
+          kills: Array.from({ length: 8 }, (_, i) => ({ file: GEN_LONG, line: 10 + i, desc: i % 2 ? '< -> <=' : `${i} -> ${i + 1}` })) },
+        { id: 'tests/test_score_gen_core.py::TestScoreGenCore::test_grade', file: 'tests/test_score_gen_core.py', target: `${GEN_LONG}: grade`, cases: 6, kills: [{ file: GEN_LONG, line: 30, desc: '>= -> >' }, { file: 'src/core/other.py', line: 4, desc: '== -> !=' }] },
+      ],
+      dropped: [{ test: 'tests/test_score_gen_core.py::TestScoreGenCore::test_same', why: 'catches-nothing' }, { target: `${GEN_LONG}: save`, why: 'input/output, time or randomness in the body' }],
+      skipped: [{ file: 'core/script.py', why: 'line 1: print on import' }],
+    }],
+    files: [{ path: 'tests/test_score_gen_core.py', lang: 'python', content: `# ProjectScore 0.2.0: tests written without AI\nimport unittest\n\nclass TestScoreGenCore(unittest.TestCase):\n    def test_clamp(self):\n        cases = [\n            ((-1, 0, 9), ("ok", 0)), (("a_very_long_argument_value_that_does_not_fit_on_a_phone_screen_at_all", 0, 9), ("raises", "TypeError")),\n        ]\n` }],
+  },
+};
+
+for (const size of SIZES) {
+  for (const theme of THEMES) {
+    test(`proposed tests block ${theme} ${size.width}: help, catches, code and dropped readable in RU and EN`, async ({ page }) => {
+      await page.route('**/api/gen', (route) => route.fulfill({ status: 202, contentType: 'application/json', body: '{"id":"j725"}' }));
+      await page.route('**/api/jobs/j725', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(GEN_JOB) }));
+      await open(page, { size, theme, lang: 'ru' });
+      await scoreProject(page, 'GoodApp');
+      await page.locator('#gen-start').click();
+      await expect(page.locator('#gen-panel .gen-result')).toBeVisible();
+      await expect(page.locator('#gen-start')).toHaveText('Написать заново');
+      await page.locator('#gen-help summary').click();
+      await expect(page.locator('#gen-help li')).toHaveCount(5);
+      await expect(page.locator('#gen-help li code').first()).toHaveText('git apply имя.patch');
+      await expect(page.locator('.gen-kills').first().locator('li')).toHaveCount(7);   // 6 мутантов и «и ещё 2»
+      await expect(page.locator('.gen-kills').first().locator('li').last()).toHaveText('и ещё 2');
+      await expect(page.locator('.gen-kills').first().locator('li').first()).toHaveText('строка 10 0 -> 1');
+      await expect(page.locator('.gen-kills').nth(1).locator('li').last()).toHaveText('src/core/other.py:4 == -> !=');
+      await page.locator('.gen-file summary').click();
+      await page.locator('.gen-dropped summary').click();
+      await expect(page.locator('.gen-dropped li')).toHaveCount(3);
+      await page.locator('#gen-panel').scrollIntoViewIfNeeded();
+      expect(await lookProblems(page)).toEqual([]);
+      const code = page.locator('.gen-code');
+      expect(await code.evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
+      await page.locator('#gen-panel').screenshot({ path: path.join(SHOTS, `gen-${theme}-${size.width}.png`) });
+      await page.evaluate(() => window.ProjectScoreApp.setLang('en'));
+      await expect(page.locator('#gen-help summary')).toHaveText('How to use');
+      if (!(await page.locator('#gen-help').evaluate((d) => d.open))) await page.locator('#gen-help summary').click();
+      expect(await lookProblems(page)).toEqual([]);
+    });
+  }
+}

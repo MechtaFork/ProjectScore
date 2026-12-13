@@ -400,14 +400,21 @@ html[data-style="brand"] .brand h1 { font-family: Unbounded, var(--font); font-w
 .gen-tests { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
 .gen-tests > li { overflow-wrap: anywhere; }
 .gen-kills { margin: 4px 0 0; padding-left: 18px; color: var(--muted); }
-.gen-kills li { font-size: 12.5px; overflow-wrap: anywhere; }
+.gen-kills li { font-size: 13px; overflow-wrap: anywhere; }
+.gen-desc { white-space: nowrap; color: var(--text); }   /* замена целиком: «< -> <=» не рвётся */
 .gen-file { margin-top: 10px; }
 .gen-file > summary, .gen-dropped > summary { cursor: pointer; padding: 4px 0; overflow-wrap: anywhere; }
 .gen-code { margin: 6px 0 0; padding: 10px 12px; max-height: 420px; overflow: auto; border: 1px solid var(--panel-border); border-radius: 8px;
-  background: var(--bar-track); color: var(--text); white-space: pre; tab-size: 4; line-height: 1.45; }
+  background: var(--bar-track); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; line-height: 1.45; }   /* перенос, а не прокрутка вбок: смотрят и с телефона */
 .gen-code .hl-c { color: var(--muted); font-style: italic; }
 .gen-code .hl-s { color: var(--good); }
-.gen-code .hl-n { color: var(--mid); }
+.gen-code .hl-n { color: color-mix(in srgb, var(--mid) 45%, var(--text)); }   /* --mid - цвет полос, текстом он бледный (Хлопок, Ретро 95) */
 .gen-code .hl-k { color: var(--accent); font-weight: 600; }
 .gen-dropped ul { margin: 6px 0 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
 .gen-dropped li { overflow-wrap: anywhere; }
+.gen-help { margin: 6px 0 10px; }
+.gen-help > summary { cursor: pointer; padding: 4px 0; font-weight: 600; }
+.gen-help ol { margin: 6px 0 0; padding-left: 22px; display: grid; gap: 6px; }
+.gen-help li { overflow-wrap: anywhere; }
+.gen-help code { font-family: Consolas, "Cascadia Mono", "Courier New", monospace; white-space: nowrap; }   /* команда целиком, не рвётся на «--» */
+@media (max-width: 700px) { .gen-help code { white-space: normal; overflow-wrap: anywhere; } }
